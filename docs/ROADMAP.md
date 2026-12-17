@@ -4,9 +4,9 @@
 - [x] Add extractor registry and dependency-free text extraction.
 - [x] Add CLI and optional REST adapter over the same core.
 - [x] Add initial unit tests and CI workflow.
-- [ ] Add PDF text and embedded-image extraction (PyMuPDF).
-- [ ] Add Excel workbook/sheet/table extraction (openpyxl).
-- [ ] Add image ingestion and metadata extraction (Pillow).
+- [x] Add PDF page text and embedded-image extraction (PyMuPDF).
+- [x] Add Excel workbook/sheet extraction (openpyxl).
+- [x] Add image metadata extraction and original-byte preservation (Pillow).
 - [ ] Add optional EasyOCR engine for scanned pages and text-bearing images.
 - [ ] Add structured question, option, answer, and explanation extraction.
 - [ ] Add image classification and reviewable question/image association suggestions.
