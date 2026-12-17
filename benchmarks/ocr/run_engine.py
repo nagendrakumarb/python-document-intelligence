@@ -27,7 +27,18 @@ def _package_version(name: str) -> str | None:
 
 
 def run(engine_name: str, output_path: Path, languages: tuple[str, ...] = ("en",)) -> dict[str, Any]:
-    from generate_corpus import generate
+    if engine_name not in {"docling", "easyocr"}:
+        raise ValueError("engine must be 'docling' or 'easyocr'")
+
+    import importlib.util
+
+    generator_path = HERE / "generate_corpus.py"
+    spec = importlib.util.spec_from_file_location("docintel_ocr_corpus_generator", generator_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load OCR corpus generator from {generator_path}")
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    generate = generator.generate
 
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     image_dir = HERE / "generated"
@@ -44,9 +55,6 @@ def run(engine_name: str, output_path: Path, languages: tuple[str, ...] = ("en",
         from docintel.ocr import EasyOCREngine
 
         engine = EasyOCREngine(languages=languages)
-    else:
-        raise ValueError("engine must be 'docling' or 'easyocr'")
-
     predictions: dict[str, str] = {}
     failures: dict[str, str] = {}
     durations: dict[str, float] = {}
