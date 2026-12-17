@@ -87,8 +87,8 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 - Docling is the default service backend.
 - The legacy extractor registry remains as an explicit comparison backend.
 - Native Docling data is carried into the document context.
-- Normalized table results retain per-cell text, grid positions, spans and header flags alongside Markdown and the complete native representation.
-- A real DOCX fixture verifies embedded picture extraction and the asset link; caption text is preserved, but explicit picture-caption association is not exposed by that fixture.
+- Normalized table results retain per-cell text, grid positions, spans and header flags alongside Markdown and the complete native representation; a real DOCX table verifies cell text, header flags and row coordinates in CI.
+- A real DOCX fixture verifies embedded picture extraction and the asset link, plus structured table-cell extraction. Caption text is preserved, but explicit picture-caption association is not exposed by that fixture. Reading-order and hierarchy assertions have been added and are awaiting CI verification.
 - Real Docling conversion on representative documents and Windows/CSnakes validation are still pending.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
