@@ -1,4 +1,4 @@
-""""Optional Docling-backed document conversion.
+"""Optional Docling-backed document conversion.
 
 Docling remains an optional, lazily imported dependency. The adapter preserves
 Docling's complete native representation alongside the package's stable result
@@ -175,4 +175,3 @@ def _provenance(item: Any) -> tuple[tuple[float, float, float, float] | None, in
 
 def _page_number(item: Any) -> int | None:
     return _provenance(item)[1]
-"
