@@ -16,8 +16,7 @@
 ## Validation and capability milestones
 
 - [ ] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV and image samples.
-- [ ] Add a real-format integration fixture containing an embedded picture and verify its extracted pixels and asset reference.
-- [ ] Verify picture payload extraction and stable asset references with real embedded-picture documents; do not treat picture IDs as image bytes.
+- [ ] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
 - [ ] Verify layout, reading order, table cells, hierarchy and provenance survive normalization.
 - [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
 - [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
