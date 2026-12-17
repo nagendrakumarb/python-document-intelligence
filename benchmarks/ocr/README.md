@@ -29,4 +29,14 @@ This is a controlled engineering baseline, **not** a representative production c
 - Compare engines on identical generated image files. Evaluate preprocessing as a separate controlled run.
 - Do not treat engine confidence as calibrated accuracy.
 
-The next milestone adds scoring and engine runners; this corpus alone does not establish an OCR winner.
+## Scoring
+
+Run the scorer against a JSON object mapping every manifest sample ID to its raw recognized text:
+
+```bash
+python benchmarks/ocr/score.py predictions.json --output report.json
+```
+
+The scorer requires exactly one prediction for every sample. It reports per-sample, per-condition and overall CER/WER. Normalization uses Unicode NFKC and collapses whitespace; case and punctuation remain significant. CER/WER are micro-averages (total edit distance divided by total reference characters/words), not averages of sample rates. For an empty reference, an empty hypothesis scores 0 and a non-empty hypothesis scores 1. Raw reference and hypothesis text are retained in the report.
+
+The scorer is engine-independent. It does not run OCR or establish an OCR winner; engine runners and measured baselines are subsequent milestones.
