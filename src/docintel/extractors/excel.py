@@ -38,7 +38,7 @@ class ExcelExtractor:
             tables: list[dict[str, Any]] = []
             try:
                 for worksheet in workbook.worksheets:
-                    rows: list[list[str | int | float | bool | None]] = []
+                    source_rows: list[list[str | int | float | bool | None]] = []
                     last_row = 0
                     last_column = 0
                     for row_number, row in enumerate(
@@ -47,16 +47,19 @@ class ExcelExtractor:
                         values = [_cell_value(value) for value in row]
                         while values and values[-1] is None:
                             values.pop()
-                        if not any(value is not None for value in values):
-                            continue
-                        rows.append(values)
-                        last_row = row_number
-                        last_column = max(last_column, len(values))
+                        if any(value is not None for value in values):
+                            last_row = row_number
+                            last_column = max(last_column, len(values))
+                        source_rows.append(values)
 
-                    if not rows:
+                    if last_row == 0:
                         continue
                     column_end = get_column_letter(last_column)
                     source_region = f"A1:{column_end}{last_row}"
+                    rows = [
+                        row[:last_column] + [None] * max(0, last_column - len(row))
+                        for row in source_rows[:last_row]
+                    ]
                     rendered_rows = [
                         "\t".join("" if value is None else str(value) for value in row)
                         for row in rows
