@@ -21,7 +21,9 @@
 - [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
 - [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
 - [ ] Integrate OpenCV only where benchmarks demonstrate a measurable preprocessing gap.
-- [ ] Add separate lightweight unit, real Docling integration, Windows and CSnakes CI gates.
+- [x] Add a dedicated CI job that installs Docling and performs a real DOCX conversion without mocking the converter.
+- [ ] Validate the real Docling integration job in CI, then extend real-format coverage to PDF, PPTX, XLSX, HTML, Markdown, CSV and images.
+- [ ] Add Windows and CSnakes CI gates.
 - [ ] Add document-level validation, confidence reporting and human-review hooks.
 - [ ] Retire legacy extractors only after output parity and migration checks.
 - [ ] Add packaging, release automation and user documentation.
