@@ -51,7 +51,7 @@ class FakeDocument:
     def export_to_dict(self):
         return {"schema_name": "DoclingDocument", "body": {"children": []}}
 
-    def iterate_items(self):
+    def iterate_items(self, **_kwargs):
         yield self.text_item, 0
         yield self.table_item, 1
         yield self.picture_item, 1
