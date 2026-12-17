@@ -30,7 +30,7 @@
 - [ ] Decide whether specialist engines or OpenCV recommendations are justified by evidence.
 - [x] Add a real-Docling DOCX integration test proving OCR observations remain attached to their originating picture while surrounding prose and captions remain separate and ordered.
 - [ ] Validate real OCR on mixed visual-plus-text material, multilingual scripts and difficult scans.
-- [ ] Add confidence interpretation and human-review signals without treating raw engine confidence as calibrated truth.
+- [x] Add conservative OCR confidence bands and explicit human-review flags; raw engine scores are not represented as calibrated probabilities.
 
 ## Set 4 — Windows and local .NET integration
 
