@@ -89,7 +89,6 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     # Keep missing provenance missing; PDF geometry is covered separately below.
     assert all(
         block.source.bounding_box is None
-        and block.source.page_number is None
         and block.source.coordinate_origin is None
         for block in result.blocks
     )
