@@ -40,6 +40,22 @@ class FakeDocument:
             footnotes=[SimpleNamespace(cref="#/texts/4")],
             prov=[],
             export_to_markdown=lambda _doc: "| A | B |",
+            data=SimpleNamespace(table_cells=[
+                SimpleNamespace(
+                    text="A", row_span=1, col_span=1,
+                    start_row_offset_idx=0, end_row_offset_idx=1,
+                    start_col_offset_idx=0, end_col_offset_idx=1,
+                    column_header=True, row_header=False, row_section=False,
+                    bbox=None,
+                ),
+                SimpleNamespace(
+                    text="B", row_span=1, col_span=1,
+                    start_row_offset_idx=0, end_row_offset_idx=1,
+                    start_col_offset_idx=1, end_col_offset_idx=2,
+                    column_header=True, row_header=False, row_section=False,
+                    bbox=None,
+                ),
+            ]),
         )
         self.picture_item = SimpleNamespace(
             label=SimpleNamespace(value="picture"),
@@ -73,6 +89,10 @@ def test_docling_adapter_preserves_native_document_and_provenance(tmp_path: Path
     assert result.blocks[0].source.coordinate_origin == "BOTTOMLEFT"
     assert result.blocks[1].kind == "table"
     assert result.tables[0]["markdown"] == "| A | B |"
+    assert [cell["text"] for cell in result.tables[0]["cells"]] == ["A", "B"]
+    assert result.tables[0]["cells"][0]["start_column"] == 0
+    assert result.tables[0]["cells"][1]["start_column"] == 1
+    assert result.tables[0]["cells"][0]["is_column_header"] is True
     assert result.images[0]["id"] == "#/pictures/0"
     assert result.images[0]["mime_type"] == "image/png"
     assert result.images[0]["data_base64"] == "ZmFrZS1wbmctcGF5bG9hZA=="
