@@ -1,0 +1,40 @@
+{
+  "corpus_name": "docintel-ocr-baseline",
+  "version": "1.0.0",
+  "description": "Deterministic synthetic English printed-text images for controlled OCR comparisons.",
+  "language": "en",
+  "ground_truth_policy": "The expected_text value is the exact transcription rendered into each generated image. Do not normalize punctuation or case when storing raw engine output; scoring policy is defined separately.",
+  "generator": "generate_corpus.py",
+  "samples": [
+    {
+      "id": "clean-print-001",
+      "condition": "clean_print",
+      "expected_text": "Invoice 2048 Total 735.50 Due 17 December 2026",
+      "notes": "High-resolution, high-contrast printed text."
+    },
+    {
+      "id": "low-resolution-001",
+      "condition": "low_resolution",
+      "expected_text": "Order 5812 Quantity 36 Price 149.99",
+      "notes": "Rendered small and enlarged using bilinear interpolation."
+    },
+    {
+      "id": "skewed-print-001",
+      "condition": "skew_rotation",
+      "expected_text": "Reference ABC 7391 Account 620045",
+      "notes": "Printed text rotated by a fixed angle."
+    },
+    {
+      "id": "low-contrast-001",
+      "condition": "low_contrast",
+      "expected_text": "Patient Record Sample 482 Date 2026 12 17",
+      "notes": "Reduced foreground/background contrast; synthetic text only."
+    },
+    {
+      "id": "noisy-print-001",
+      "condition": "gaussian_like_noise",
+      "expected_text": "Shipment 9017 Destination Chennai Batch 42",
+      "notes": "Deterministic pixel noise added with a fixed random seed."
+    }
+  ]
+}
