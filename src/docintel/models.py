@@ -2,7 +2,19 @@
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+
+BlockKind = Literal["text", "image", "table", "visual", "composite", "unknown"]
+ProcessingAction = Literal[
+    "native_text",
+    "ocr",
+    "visual_understanding",
+    "multimodal_understanding",
+    "table_structure",
+    "preserve_only",
+    "human_review",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,6 +25,66 @@ class DocumentMetadata:
     filename: str
     extension: str
     size_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class SourceLocation:
+    """Coordinates that locate content in its original source."""
+
+    page_number: int | None = None
+    sheet_name: str | None = None
+    source_region: str | None = None
+    bounding_box: tuple[float, float, float, float] | None = None
+    coordinate_space: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TextObservation:
+    """Text detected inside another content block, without detaching its context."""
+
+    text: str
+    engine: str
+    confidence: float | None = None
+    bounding_box: tuple[float, float, float, float] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ContentBlock:
+    """An ordered, source-traceable piece of document content.
+
+    OCR observations can remain attached to an image or visual block. This
+    preserves the fact that the text was found inside that visual rather than
+    pretending it was an independent paragraph.
+    """
+
+    block_id: str
+    sequence: int
+    kind: BlockKind
+    source: SourceLocation = SourceLocation()
+    text: str | None = None
+    asset_id: str | None = None
+    text_observations: tuple[TextObservation, ...] = ()
+    related_block_ids: tuple[str, ...] = ()
+    attributes: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessingDecision:
+    """A proposed processing route for a block, with an auditable rationale."""
+
+    block_id: str
+    actions: tuple[ProcessingAction, ...]
+    rationale: str
+    confidence: float | None = None
+    requires_human_review: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessingPlan:
+    """The manager's proposed work plan; it does not alter source content."""
+
+    decisions: tuple[ProcessingDecision, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +108,7 @@ class ExtractionResult:
     images: tuple[dict[str, Any], ...] = ()
     warnings: tuple[str, ...] = ()
     engine: str = "unknown"
+    blocks: tuple[ContentBlock, ...] = ()
 
     @property
     def full_text(self) -> str:

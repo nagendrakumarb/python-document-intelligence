@@ -5,8 +5,8 @@ functions in-process; the functions delegate to the same core service used
 by the CLI and optional REST adapter.
 """
 
-from pathlib import Path
-from typing import Any
+import pathlib
+import typing
 
 from docintel.core import DocumentIntelligence
 
@@ -14,9 +14,9 @@ from docintel.core import DocumentIntelligence
 _service = DocumentIntelligence()
 
 
-def extract_document(source_path: str) -> dict[str, Any]:
+def extract_document(source_path: str) -> dict[str, typing.Any]:
     """Extract a document and return a JSON-compatible dictionary."""
-    return _service.extract(Path(source_path)).to_dict()
+    return _service.extract(pathlib.Path(source_path)).to_dict()
 
 
 def supported_formats() -> list[str]:

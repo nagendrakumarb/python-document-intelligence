@@ -7,11 +7,16 @@
 - [x] Add PDF page text and embedded-image extraction (PyMuPDF).
 - [x] Add Excel workbook/sheet extraction (openpyxl).
 - [x] Add image metadata extraction and original-byte preservation (Pillow).
-- [ ] Add optional EasyOCR engine for scanned pages and text-bearing images.
+- [x] Define context-preserving content blocks, source locations, attached OCR observations, and processing-plan contracts.
+- [ ] Populate ordered content blocks from each extractor without losing reading order or image relationships.
+- [ ] Add optional EasyOCR integration as a supported OCR engine.
+- [ ] Add OCR engine interface and benchmark EasyOCR against PaddleOCR/Tesseract on a shared English test corpus.
+- [ ] Add contextual routing for native text, OCR, visual, table, and multimodal processing.
+- [ ] Add image/diagram understanding while preserving visual context.
 - [ ] Add structured question, option, answer, and explanation extraction.
-- [ ] Add image classification and reviewable question/image association suggestions.
+- [ ] Add reviewable question/image association suggestions.
 - [ ] Add confidence, validation, and source-location reporting.
 - [ ] Add CSnakes runtime compatibility tests and .NET integration sample.
-- [ ] Add sample documents, tutorials, Docker, release automation, and handover guide.
+- [ ] Add sample documents, tutorials, packaging, release automation, and handover guide.
 
-Each milestone must include tests, documentation, and a clear statement of supported formats and known limitations.
+Each milestone must include tests, documentation, and a clear statement of supported formats and known limitations. Accuracy claims must be based on benchmark results, not assumptions.
