@@ -24,39 +24,43 @@ A puzzle, chart, labelled diagram, or illustrated instruction may depend on rela
 - Shared extraction contracts, CLI, optional REST API, and CSnakes-compatible entrypoints.
 - Context-preserving content blocks and conservative processing plans.
 - Pluggable OCR engine contract and an EasyOCR adapter.
-- OCR observations retain engine identity, confidence, and image-pixel bounding boxes. Observations can be attached to the originating image, visual, or composite block without replacing its asset or source metadata.
+- OCR observations retain engine identity, confidence, and image-pixel bounding boxes and can be attached to their source visual block.
+- Optional OpenCV preprocessing: explicit rotation, automatic deskew, median denoising, CLAHE contrast enhancement, maximum-dimension resizing, and adaptive thresholding.
+- Affine coordinate transformation metadata maps processed-image OCR boxes back to original image pixels.
 
 The contextual routing policy is deterministic, not an AI vision system. OCR recognizes text; it does not independently interpret diagrams or solve puzzles. PDF page text is currently grouped by page rather than reconstructed into exact visual reading order.
 
-## OCR installation and usage
+## OCR and image preprocessing
 
-EasyOCR is optional and loaded only when recognition is requested. The normal package and CI do not install OCR dependencies or download model weights.
-
-Install:
+Install only the optional capabilities you need:
 
 ```bash
 python -m pip install -e ".[ocr]"
+python -m pip install -e ".[opencv]"
 ```
 
-Example:
+Example preprocessing:
 
 ```python
-from docintel.models import ContentBlock
-from docintel.ocr import OCRManager
+from docintel.image_preprocessing import ImagePreprocessor, PreprocessingOptions
 
-image_block = ContentBlock(
-    block_id="diagram-1",
-    sequence=0,
-    kind="image",
-    asset_id="diagram-asset",
+prepared = ImagePreprocessor().process(
+    "scan.png",
+    PreprocessingOptions(
+        auto_deskew=True,
+        denoise=True,
+        enhance_contrast=True,
+        max_dimension=2400,
+        threshold=False,
+    ),
 )
-updated_block, result = OCRManager().recognize_block(image_block, "diagram.png")
-
-for observation in updated_block.text_observations:
-    print(observation.text, observation.confidence, observation.bounding_box)
+print(prepared.original_size, prepared.processed_size)
+print(prepared.coordinate_transform.map_bounding_box((20, 30, 180, 70)))
 ```
 
-PaddleOCR and Tesseract are not integrated yet; the common engine contract allows them to be added and benchmarked later.
+The preprocessor never overwrites the source image. Its returned image is in memory; the affine transform records rotation, deskew, and resizing so OCR coordinates can be mapped back to the original image. Contrast, denoising, and thresholding do not change pixel geometry.
+
+EasyOCR is lazily loaded and remains optional. PaddleOCR and Tesseract are not integrated yet; the common OCR engine contract allows them to be added and benchmarked later.
 
 ## Install and test
 
@@ -68,7 +72,7 @@ pytest
 ruff check src tests
 ```
 
-Install optional interfaces with `python -m pip install -e ".[api,dev]"`. Install OCR separately with `python -m pip install -e ".[ocr]"`.
+Install optional interfaces with `python -m pip install -e ".[api,dev]"`. OCR and OpenCV are installed separately with their extras above.
 
 ## Design principles
 

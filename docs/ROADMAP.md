@@ -11,9 +11,11 @@
 - [x] Add an initial Document Intelligence Manager and conservative contextual routing policy.
 - [x] Add a pluggable OCR engine contract and lazy EasyOCR adapter.
 - [x] Add OCR confidence and bounding-box observations attached to original visual blocks.
+- [x] Add optional OpenCV preprocessing for rotation, deskew, denoising, contrast, resizing, and thresholding.
+- [x] Track affine coordinate transformations from processed pixels back to source-image pixels.
 - [ ] Populate ordered content blocks from each extractor without losing reading order or image relationships.
 - [ ] Benchmark EasyOCR against PaddleOCR/Tesseract on a shared English test corpus.
-- [ ] Add image preprocessing with coordinate-transform tracking.
+- [ ] Add orientation detection and document-specific preprocessing profiles.
 - [ ] Add model-assisted contextual routing for text, OCR, visual, table, and multimodal processing.
 - [ ] Add image/diagram understanding while preserving visual context.
 - [ ] Add structured question, option, answer, and explanation extraction.

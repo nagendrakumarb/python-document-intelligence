@@ -63,6 +63,11 @@ class EasyOCREngine:
             raise FileNotFoundError(f"OCR image does not exist: {path}")
         try:
             results = self._get_reader().readtext(str(path))
+        except ImportError as exc:
+            raise ExtractionError(
+                "EasyOCR requires optional dependencies. "
+                'Install with: pip install "python-document-intelligence[ocr]"'
+            ) from exc
         except Exception as exc:
             if isinstance(exc, (KeyboardInterrupt, SystemExit)):
                 raise
