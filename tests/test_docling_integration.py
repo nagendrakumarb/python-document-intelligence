@@ -85,6 +85,19 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     assert list(text_positions.values()) == sorted(text_positions.values())
     assert all("hierarchy_level" in block.attributes for block in result.blocks)
 
+    # Verify hierarchy relationships from real Docling items survive
+    # normalization and resolve to the corresponding normalized blocks.
+    blocks_by_id = {block.block_id: block for block in result.blocks}
+    hierarchy_edges = [
+        (block.block_id, child_id)
+        for block in result.blocks
+        for child_id in block.child_block_ids
+        if child_id in blocks_by_id
+    ]
+    assert hierarchy_edges, "Real DOCX conversion should expose at least one mapped hierarchy edge"
+    for parent_id, child_id in hierarchy_edges:
+        assert blocks_by_id[child_id].parent_block_id == parent_id
+
     # This Docling DOCX pipeline does not currently emit page geometry.
     # Keep missing provenance missing; PDF geometry is covered separately below.
     assert all(
