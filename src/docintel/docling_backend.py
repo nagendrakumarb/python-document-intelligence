@@ -158,12 +158,9 @@ class DoclingBackend:
             if label == "table":
                 kind = "table"
                 try:
-                    tables.append({
-                        "id": item_ref,
-                        "markdown": item.export_to_markdown(document),
-                    })
+                    tables.append(_table_payload(item, document, item_ref))
                 except (AttributeError, TypeError, ValueError):
-                    tables.append({"id": item_ref})
+                    tables.append(_table_payload(item, document, item_ref))
             elif label in {"picture", "chart"}:
                 kind = "image"
                 asset = _picture_asset(item, document, item_ref)
@@ -217,6 +214,45 @@ class DoclingBackend:
             blocks=tuple(blocks),
             native_document=native,
         )
+
+
+def _table_payload(item: Any, document: Any, item_ref: str) -> dict[str, Any]:
+    """Preserve table cells and their grid coordinates alongside Markdown."""
+    payload: dict[str, Any] = {"id": item_ref, "markdown": None, "cells": []}
+    try:
+        payload["markdown"] = item.export_to_markdown(document)
+    except (AttributeError, TypeError, ValueError):
+        pass
+
+    table_data = getattr(item, "data", None)
+    for cell in getattr(table_data, "table_cells", ()) or ():
+        cell_payload: dict[str, Any] = {
+            "text": getattr(cell, "text", None),
+            "row_span": getattr(cell, "row_span", None),
+            "column_span": getattr(cell, "col_span", None),
+            "start_row": getattr(cell, "start_row_offset_idx", None),
+            "end_row": getattr(cell, "end_row_offset_idx", None),
+            "start_column": getattr(cell, "start_col_offset_idx", None),
+            "end_column": getattr(cell, "end_col_offset_idx", None),
+            "is_column_header": getattr(cell, "column_header", None),
+            "is_row_header": getattr(cell, "row_header", None),
+            "is_row_section": getattr(cell, "row_section", None),
+        }
+        bbox = getattr(cell, "bbox", None)
+        if bbox is not None:
+            try:
+                cell_payload["bounding_box"] = (
+                    float(bbox.l), float(bbox.t), float(bbox.r), float(bbox.b)
+                )
+                origin = getattr(bbox, "coord_origin", None)
+                origin = getattr(origin, "value", origin)
+                if origin is not None:
+                    cell_payload["coordinate_origin"] = str(origin)
+            except (AttributeError, TypeError, ValueError):
+                pass
+        payload["cells"].append(cell_payload)
+
+    return payload
 
 
 def _picture_asset(item: Any, document: Any, item_ref: str) -> dict[str, Any]:
