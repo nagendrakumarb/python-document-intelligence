@@ -1,8 +1,21 @@
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 import pytest
 
-from benchmarks.ocr.score import build_report, edit_distance, normalize_text, score_text
+ROOT = Path(__file__).resolve().parents[1]
+MODULE_PATH = ROOT / "benchmarks/ocr/score.py"
+SPEC = importlib.util.spec_from_file_location("docintel_ocr_benchmark_score", MODULE_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise ImportError(f"Cannot load OCR scorer from {MODULE_PATH}")
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+build_report = MODULE.build_report
+edit_distance = MODULE.edit_distance
+normalize_text = MODULE.normalize_text
+score_text = MODULE.score_text
 
 
 def test_normalization_preserves_case_and_punctuation_but_collapses_whitespace():
