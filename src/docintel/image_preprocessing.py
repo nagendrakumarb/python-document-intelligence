@@ -98,14 +98,15 @@ class ImagePreprocessor:
         source_path: str | Path,
         options: PreprocessingOptions | None = None,
     ) -> PreprocessedImage:
-        path = Path(source_path).expanduser().resolve()
-        if not path.is_file():
-            raise FileNotFoundError(f"Image does not exist: {path}")
         settings = options or PreprocessingOptions()
         if settings.max_dimension is not None and settings.max_dimension < 1:
             raise ValueError("max_dimension must be a positive integer.")
         if settings.max_deskew_degrees < 0:
             raise ValueError("max_deskew_degrees cannot be negative.")
+
+        path = Path(source_path).expanduser().resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"Image does not exist: {path}")
 
         try:
             import cv2
