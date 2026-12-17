@@ -18,14 +18,14 @@
 - [ ] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV and image samples.
 - [x] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
 - [ ] Verify picture-caption links on real formats where Docling supplies explicit references; DOCX currently preserves the caption as separate text but does not expose an explicit link in the tested fixture.
-- [ ] Verify layout, reading order, table cells, hierarchy and provenance survive normalization.
-- [x] Normalize Docling table cell text, grid coordinates, spans and header/section flags while retaining the native table and Markdown view; unit-tested with structured cell fixtures.
+- [ ] Verify layout, reading order, hierarchy and provenance survive normalization; reading-order and hierarchy integration assertions have been added and await CI.
+- [x] Normalize Docling table cell text, grid coordinates, spans and header/section flags while retaining the native table and Markdown view; unit-tested and verified against a real DOCX table in CI.
 - [x] Add typed normalized references for Docling parent, child, caption, reference and footnote relationships; verify adapter mapping with unit tests.
 - [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
 - [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
 - [ ] Integrate OpenCV only where benchmarks demonstrate a measurable preprocessing gap.
 - [x] Add a dedicated CI job that installs Docling and performs a real DOCX conversion without mocking the converter.
-- [ ] Validate the real Docling integration job in CI, then extend real-format coverage to PDF, PPTX, XLSX, HTML, Markdown, CSV and images.
+- [x] Validate the real Docling integration job in CI for DOCX embedded images and structured table cells.\n- [ ] Extend real-format coverage to PDF, PPTX, XLSX, HTML, Markdown, CSV and images.
 - [ ] Add Windows and CSnakes CI gates.
 - [ ] Add document-level validation, confidence reporting and human-review hooks.
 - [ ] Retire legacy extractors only after output parity and migration checks.
