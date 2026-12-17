@@ -12,6 +12,12 @@ class FakeConverter:
         return SimpleNamespace(document=self.document, errors=[])
 
 
+class FakePictureImage:
+    def save(self, destination, format):
+        assert format == "PNG"
+        destination.write(b"fake-png-payload")
+
+
 class FakeDocument:
     def __init__(self):
         self.text_item = SimpleNamespace(
@@ -29,6 +35,12 @@ class FakeDocument:
             prov=[],
             export_to_markdown=lambda _doc: "| A | B |",
         )
+        self.picture_item = SimpleNamespace(
+            label=SimpleNamespace(value="picture"),
+            self_ref="#/pictures/0",
+            prov=[],
+            get_image=lambda _doc: FakePictureImage(),
+        )
 
     def export_to_dict(self):
         return {"schema_name": "DoclingDocument", "body": {"children": []}}
@@ -36,6 +48,7 @@ class FakeDocument:
     def iterate_items(self):
         yield self.text_item, 0
         yield self.table_item, 1
+        yield self.picture_item, 1
 
 
 def test_docling_adapter_preserves_native_document_and_provenance(tmp_path: Path):
@@ -53,6 +66,10 @@ def test_docling_adapter_preserves_native_document_and_provenance(tmp_path: Path
     assert result.blocks[0].source.bounding_box == (10.0, 20.0, 100.0, 40.0)
     assert result.blocks[1].kind == "table"
     assert result.tables[0]["markdown"] == "| A | B |"
+    assert result.images[0]["id"] == "#/pictures/0"
+    assert result.images[0]["mime_type"] == "image/png"
+    assert result.images[0]["data_base64"] == "ZmFrZS1wbmctcGF5bG9hZA=="
+    assert result.blocks[2].asset_id == "#/pictures/0"
 
 
 def test_docling_options_are_domain_neutral():
