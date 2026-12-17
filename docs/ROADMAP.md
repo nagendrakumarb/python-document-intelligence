@@ -24,7 +24,7 @@
 - [x] Confirm real Docling OCR integration for standalone raster images and image-only scanned PDFs.
 - [x] Build a fixed, versioned synthetic benchmark corpus with exact ground-truth transcriptions and condition labels (clean, low-resolution, skewed, low-contrast and deterministic noise).
 - [x] Add reproducible CER/WER scoring, strict prediction coverage checks, per-sample/per-condition reports and micro-averaged corpus metrics.
-- [ ] Establish Docling OCR and EasyOCR baselines on the same eligible corpus.
+- [ ] Run the reproducible Docling/EasyOCR benchmark paths on the same corpus and review their measured results (runner implemented; results pending).
 - [ ] Measure preprocessing before/after results as controlled experiments.
 - [ ] Decide whether specialist engines or OpenCV recommendations are justified by evidence.
 - [ ] Validate mixed visual-plus-text context, multilingual text and difficult scans.
