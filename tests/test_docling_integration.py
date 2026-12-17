@@ -204,3 +204,51 @@ def test_real_docling_pdf_preserves_page_and_coordinate_provenance(tmp_path: Pat
     assert all(math.isfinite(value) for value in block.source.bounding_box)
     assert block.source.coordinate_origin is not None
     assert block.source.coordinate_space == "docling_page"
+
+
+
+def _create_scanned_page_image(path: Path) -> None:
+    """Render known text into pixels so no text layer remains in the image."""
+    source = fitz.open()
+    page = source.new_page(width=612, height=792)
+    page.insert_text((72, 120), "Scanned image OCR integration sample", fontsize=28)
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+    pixmap.save(path)
+    source.close()
+
+
+def test_real_docling_extracts_text_from_standalone_image(tmp_path: Path):
+    source = tmp_path / "scanned-image.png"
+    _create_scanned_page_image(source)
+
+    result = DoclingBackend().extract(source)
+
+    assert result.engine == "docling"
+    assert result.native_document is not None
+    assert result.native_document.get("schema_name") == "DoclingDocument"
+    assert "Scanned image OCR integration sample" in result.full_text
+    assert result.blocks
+
+
+def test_real_docling_extracts_text_from_image_only_scanned_pdf(tmp_path: Path):
+    image_path = tmp_path / "scanned-page.png"
+    _create_scanned_page_image(image_path)
+    source = tmp_path / "image-only-scan.pdf"
+
+    pdf = fitz.open()
+    page = pdf.new_page(width=612, height=792)
+    page.insert_image(page.rect, filename=str(image_path))
+    pdf.save(source)
+    pdf.close()
+
+    result = DoclingBackend().extract(source)
+
+    assert result.engine == "docling"
+    assert result.native_document is not None
+    assert "Scanned image OCR integration sample" in result.full_text
+    matching_blocks = [
+        block for block in result.blocks
+        if block.text and "Scanned image OCR integration sample" in block.text
+    ]
+    assert matching_blocks
+    assert matching_blocks[0].source.page_number == 1
