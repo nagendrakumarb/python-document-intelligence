@@ -59,7 +59,7 @@ class DoclingBackend:
         except ImportError as exc:
             raise ImportError(
                 "The default document backend requires Docling. Install it with "
-                "pip install -e ".[docling]"."
+                "pip install -e '.[docling]'."
             ) from exc
 
         pipeline_options = PdfPipelineOptions(
