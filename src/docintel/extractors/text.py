@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from docintel.errors import ExtractionError
-from docintel.models import ExtractionResult, ExtractedText, metadata_for
+from docintel.models import ExtractedText, ExtractionResult, metadata_for
 
 
 class PlainTextExtractor:
