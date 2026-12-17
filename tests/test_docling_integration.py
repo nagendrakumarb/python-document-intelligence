@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -25,7 +26,7 @@ def _create_minimal_docx(path: Path) -> None:
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rIdImage1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pixel.png"/>
 </Relationships>""",
-        "word/media/pixel.png": __import__("base64").b64decode(
+        "word/media/pixel.png": base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
             "l9sAAAAASUVORK5CYII="
         ),
