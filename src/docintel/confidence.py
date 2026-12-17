@@ -6,7 +6,6 @@ Engine confidence values are not assumed to be calibrated probabilities.
 from dataclasses import dataclass
 from typing import Literal
 
-
 from docintel.models import TextObservation
 
 
