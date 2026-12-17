@@ -19,14 +19,14 @@
 - [x] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
 - [ ] Verify picture-caption links on real formats where Docling supplies explicit references; DOCX currently preserves the caption as separate text but does not expose an explicit link in the tested fixture.
 - [x] Verify reading order and hierarchy against a real DOCX fixture in CI.
-- [ ] Complete provenance validation across supported formats; real DOCX and PDF fixtures currently verify selected provenance fields.
+- [ ] Complete provenance validation across supported formats; the real PDF fixture verifies page number, bounding box and coordinate origin. The tested DOCX pipeline currently emits no bounding boxes, so the adapter preserves missing geometry without synthesis.
 - [x] Normalize Docling table cell text, grid coordinates, spans and header/section flags while retaining the native table and Markdown view; unit-tested and verified against a real DOCX table in CI.
 - [x] Add typed normalized references for Docling parent, child, caption, reference and footnote relationships; verify adapter mapping with unit tests.
 - [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
 - [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
 - [ ] Integrate OpenCV only where benchmarks demonstrate a measurable preprocessing gap.
 - [x] Add a dedicated CI job that installs Docling and performs real document conversions without mocking the converter.
-- [x] Validate the real Docling integration job in CI for DOCX embedded images, structured table cells, reading order, hierarchy and PDF page-level provenance.
+- [x] Validate the real Docling integration job in CI for DOCX embedded images, structured table cells, reading order and hierarchy, plus PDF page-level provenance.
 - [ ] Extend real-format coverage to PPTX, XLSX, HTML, Markdown, CSV and additional image/scanned-document samples.
 - [ ] Add Windows and CSnakes CI gates.
 - [ ] Add document-level validation, confidence reporting and human-review hooks.
