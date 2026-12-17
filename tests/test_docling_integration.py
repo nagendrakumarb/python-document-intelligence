@@ -86,11 +86,13 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     assert all("hierarchy_level" in block.attributes for block in result.blocks)
 
     # Preserve coordinate provenance as supplied; never synthesize an origin.
-    assert all(
-        block.source.coordinate_origin is not None
-        for block in result.blocks
-        if block.source.bounding_box is not None
-    )
+    docx_provenance_blocks = [
+        block for block in result.blocks if block.source.bounding_box is not None
+    ]
+    assert docx_provenance_blocks, "Paginated DOCX conversion should expose source geometry"
+    assert all(block.source.page_number is not None for block in docx_provenance_blocks)
+    assert all(block.source.coordinate_origin is not None for block in docx_provenance_blocks)
+    assert all(block.source.coordinate_space == "docling_page" for block in docx_provenance_blocks)
     assert result.images, "Docling should identify the embedded DOCX picture"
     picture_assets = [asset for asset in result.images if asset.get("data_base64")]
     assert picture_assets, "The embedded picture must be exported as actual image bytes"
