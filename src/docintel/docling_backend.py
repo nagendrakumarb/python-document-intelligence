@@ -7,7 +7,9 @@ normalization never becomes a lossy replacement for the source representation.
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +32,7 @@ class DoclingOptions:
     ocr_engine: str | None = None
     languages: tuple[str, ...] = ("en",)
     do_table_structure: bool = True
+    generate_picture_images: bool = True
 
 
 class DoclingBackend:
@@ -63,6 +66,7 @@ class DoclingBackend:
 
         pipeline_options = PdfPipelineOptions(
             do_table_structure=self.options.do_table_structure,
+            generate_picture_images=self.options.generate_picture_images,
         )
         if self.options.do_ocr is not None:
             pipeline_options.do_ocr = self.options.do_ocr
@@ -117,6 +121,7 @@ class DoclingBackend:
         blocks: list[ContentBlock] = []
         tables: list[dict[str, Any]] = []
         images: list[dict[str, Any]] = []
+        image_asset_ids: dict[str, str] = {}
 
         for sequence, pair in enumerate(document.iterate_items()):
             item, level = pair
@@ -134,9 +139,12 @@ class DoclingBackend:
                     })
                 except (AttributeError, TypeError, ValueError):
                     tables.append({"id": item_ref})
-            elif label == "picture":
+            elif label in {"picture", "chart"}:
                 kind = "image"
-                images.append({"id": item_ref})
+                asset = _picture_asset(item, document, item_ref)
+                images.append(asset)
+                if asset.get("data_base64"):
+                    image_asset_ids[item_ref] = item_ref
             elif isinstance(item_text, str):
                 kind = "text"
                 text_segments.append(
@@ -157,6 +165,7 @@ class DoclingBackend:
                         coordinate_space="docling_page" if bbox else None,
                     ),
                     text=item_text if isinstance(item_text, str) else None,
+                    asset_id=image_asset_ids.get(item_ref),
                     attributes={"docling_label": label, "hierarchy_level": level},
                 )
             )
@@ -176,6 +185,25 @@ class DoclingBackend:
             blocks=tuple(blocks),
             native_document=native,
         )
+
+
+def _picture_asset(item: Any, document: Any, item_ref: str) -> dict[str, Any]:
+    """Extract a rendered picture when Docling has made its pixels available."""
+    asset: dict[str, Any] = {"id": item_ref, "mime_type": None, "data_base64": None}
+    get_image = getattr(item, "get_image", None)
+    if not callable(get_image):
+        return asset
+    try:
+        picture = get_image(document)
+        if picture is None:
+            return asset
+        buffer = BytesIO()
+        picture.save(buffer, format="PNG")
+    except (AttributeError, OSError, TypeError, ValueError):
+        return asset
+    asset["mime_type"] = "image/png"
+    asset["data_base64"] = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return asset
 
 
 def _provenance(item: Any) -> tuple[tuple[float, float, float, float] | None, int | None]:
