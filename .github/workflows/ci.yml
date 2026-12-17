@@ -29,5 +29,5 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev,docling]"
+      - run: python -m pip install -e ".[dev,docling,pdf]"
       - run: pytest tests/test_docling_integration.py
