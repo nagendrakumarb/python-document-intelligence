@@ -13,3 +13,6 @@ build/
 .env
 .idea/
 .vscode/
+
+# Generated OCR benchmark fixtures
+benchmarks/ocr/generated/
