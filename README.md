@@ -68,7 +68,7 @@ legacy = DocumentIntelligence(backend=LegacyExtractorBackend())
 result = legacy.extract("document.pdf")
 ```
 
-Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. The real-Docling CI integration job currently validates PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster-image OCR and image-only scanned-PDF OCR. These are fixture-based integration checks, not a claim that every feature of every format is normalized identically. Format pipelines expose different metadata: for example, the tested DOCX pipeline emits no page geometry, and its caption text is not explicitly linked to the picture. The backend preserves native Docling output and does not synthesize missing relationships or provenance.
+Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. The real-Docling CI integration job validates PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster-image OCR and image-only scanned-PDF OCR. These are fixture-based integration checks, not a claim that every feature of every format is normalized identically. Format pipelines expose different metadata: for example, the tested DOCX pipeline emits no page geometry, and its caption text is not explicitly linked to the picture. The backend preserves native Docling output and does not synthesize missing relationships or provenance.
 
 ## Design principles
 
@@ -82,15 +82,13 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 - Support local execution; cloud hosting is not required.
 - Make accuracy claims only from representative benchmarks.
 
-## Current migration status
+## Current status
 
-- Docling is the default service backend.
-- The legacy extractor registry remains as an explicit comparison backend.
-- Native Docling data is carried into the document context.
-- Normalized table results retain per-cell text, grid positions, spans and header flags alongside Markdown and the complete native representation; a real DOCX table verifies cell text, header flags and row coordinates in CI.
-- A real DOCX fixture verifies embedded picture extraction and its asset link, structured table-cell extraction, reading order, and hierarchy. Parent-child references are checked against the normalized block IDs in the real integration test. Caption text is preserved, but explicit picture-caption association is not exposed by that fixture. The tested DOCX pipeline does not emit page geometry; this absence is preserved. PDF page geometry is verified separately.
-- A real PDF fixture verifies extracted text, page number, bounding box and coordinate origin through the actual Docling conversion integration job; both standard and Docling integration CI jobs passed.
-- Broader real-format coverage and Windows/CSnakes validation remain in progress.
+- **Set 1 — Document structure and context preservation:** complete.
+- **Set 2 — Real document-format coverage:** complete. The latest standard test/Ruff and real-Docling integration jobs both passed.
+- **Set 3 — OCR, image intelligence and accuracy:** underway. Existing optional EasyOCR and OpenCV adapters are being evaluated; neither is selected as a universal default. Benchmark evidence will guide any changes.
+- Docling is the default service backend; legacy extractors remain explicit comparison-only.
+- Native Docling data, normalized table cells, image assets, hierarchy and available provenance are preserved. Missing importer metadata is not fabricated.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
