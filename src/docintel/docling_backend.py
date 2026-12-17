@@ -153,7 +153,7 @@ class DoclingBackend:
             else:
                 kind = "visual"
 
-            bbox, page_number = _provenance(item)
+            bbox, page_number, coordinate_origin = _provenance(item)
             blocks.append(
                 ContentBlock(
                     block_id=item_ref,
@@ -163,6 +163,7 @@ class DoclingBackend:
                         page_number=page_number,
                         bounding_box=bbox,
                         coordinate_space="docling_page" if bbox else None,
+                        coordinate_origin=coordinate_origin,
                     ),
                     text=item_text if isinstance(item_text, str) else None,
                     asset_id=image_asset_ids.get(item_ref),
@@ -206,20 +207,24 @@ def _picture_asset(item: Any, document: Any, item_ref: str) -> dict[str, Any]:
     return asset
 
 
-def _provenance(item: Any) -> tuple[tuple[float, float, float, float] | None, int | None]:
+def _provenance(
+    item: Any,
+) -> tuple[tuple[float, float, float, float] | None, int | None, str | None]:
     provenance = getattr(item, "prov", None) or ()
     if not provenance:
-        return None, None
+        return None, None, None
     first = provenance[0]
     page_number = getattr(first, "page_no", None)
     box = getattr(first, "bbox", None)
     if box is None:
-        return None, page_number
+        return None, page_number, None
     try:
         bbox = (float(box.l), float(box.t), float(box.r), float(box.b))
     except (AttributeError, TypeError, ValueError):
         bbox = None
-    return bbox, page_number
+    origin = getattr(box, "coord_origin", None)
+    coordinate_origin = getattr(origin, "value", origin)
+    return bbox, page_number, str(coordinate_origin) if coordinate_origin is not None else None
 
 
 def _page_number(item: Any) -> int | None:
