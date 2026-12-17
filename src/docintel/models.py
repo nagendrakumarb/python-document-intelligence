@@ -1,5 +1,7 @@
 """Stable, serializable data contracts shared by every adapter."""
 
+# ruff: noqa: I001
+
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal

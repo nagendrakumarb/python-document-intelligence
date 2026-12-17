@@ -5,6 +5,8 @@ functions in-process; the functions delegate to the same core service used
 by the CLI and optional REST adapter.
 """
 
+# ruff: noqa: I001
+
 import pathlib
 import typing
 
