@@ -2,53 +2,54 @@
 
 ## Product boundary
 
-This repository implements a reusable, domain-independent Document Intelligence Layer. It sits above document-format parsers and OCR/vision engines, and below applications that apply domain-specific meaning.
+This repository implements a reusable, domain-independent Document Intelligence Layer. It sits above document-format processors and OCR/vision engines, and below applications that apply domain-specific meaning.
 
-Examples of downstream consumers include examination, legal, financial, research, business, and records-management applications. Domain-specific concepts and workflows do not belong in this repository.
+Examination, legal, financial, research, business, and records-management applications are downstream consumers. Their domain-specific concepts and workflows do not belong here.
 
 ## Processing stack
 
 ```text
 Domain-specific applications
             |
-   Document Intelligence Layer
+          CSnakes
             |
-  Native document model + stable facade
+Document Intelligence Layer
             |
- Docling and other mature integrations
+Unified processing service and stable contracts
             |
- OCR / layout / table / vision engines
+Docling native document model + normalized access
+            |
+Docling and optional specialist engines
             |
        Source documents
 ```
 
-## Boundary rule
+## Runtime boundary
 
-The Python core owns document conversion, structure preservation, and normalized access. CLI, optional REST, and CSnakes modules are adapters only. A local .NET application can call Python in-process through CSnakes; no HTTP server is required.
+The Python core owns document conversion coordination, context preservation, and normalized access. CLI, optional REST, and CSnakes modules are adapters only. A local .NET application calls Python in-process through CSnakes; no HTTP server or cloud service is required.
 
-## Reuse before reinvention
+## Backend strategy
 
-Docling is the primary candidate for general document conversion because it already provides multi-format parsing, layout analysis, reading order, table structure, OCR integration, provenance, and a structured DoclingDocument representation. Our layer should preserve and expose that native representation rather than rebuilding equivalent parsers or flattening it prematurely.
+Docling is the default conversion backend. It supplies broad format support and a native structured document representation. The complete native export is retained in `ExtractionResult.native_document` and copied into `DocumentContext.native_document`.
 
-The Docling integration is optional during migration so existing users and lightweight CI environments are not forced to install its large model/runtime dependencies. The adapter is isolated and testable without downloading models. The next migration step is to make Docling the default backend after representative-format parity and Windows runtime checks.
+The original lightweight extractors are retained behind `LegacyExtractorBackend` solely for compatibility comparisons during migration. They are no longer selected implicitly.
 
-## Domain-neutral responsibilities
+Custom PDF OCR/table options are currently configured for the PDF pipeline only. Other formats use Docling's format defaults. This distinction must remain explicit until format-specific needs are established and tested.
 
-- Identify and convert supported document formats.
-- Preserve native structure, hierarchy, reading order, tables, images, and provenance.
-- Provide OCR through interchangeable engines supported by the underlying processor.
-- Preserve original assets and coordinate systems.
-- Expose a stable, serializable application-facing contract while retaining the native model.
-- Report conversion errors, warnings, uncertainty, and source traceability.
-- Allow optional image preprocessing or vision integrations only where benchmarks show a real gap.
+## Responsibilities owned by this layer
 
-## Integration contracts
+- One stable processing entrypoint for all adapters.
+- Backend coordination and explicit capability reporting.
+- Preservation of native document data alongside normalized blocks.
+- Consistent source metadata, warnings and provenance.
+- Contextual relationships between text, visuals and tables.
+- Optional specialist processing only where measurable gaps exist.
+- Confidence and human-review hooks without inventing meaning.
 
-- **DoclingBackend:** optional adapter over Docling's DocumentConverter and DoclingDocument.
-- **DocumentIntelligence:** shared application service used by all access adapters.
-- **CSnakes:** direct in-process entrypoints; no HTTP dependency.
-- **CLI / REST:** optional access surfaces over the same service.
+## Information integrity
 
-## Accuracy and integrity
+Normalized blocks are a convenient view, not a replacement for the native document. Do not discard native hierarchy, layout, image payloads, reading order, coordinates or provenance during conversion. When the current adapter cannot normalize a native feature faithfully, retain it in the native representation and report the limitation rather than fabricating a relationship.
 
-Extraction output is evidence, not guaranteed truth. Keep source locations and original content available. Do not silently invent text, associations, or document meaning. Accuracy claims require representative benchmarks and human-review paths for uncertain output.
+## Validation boundary
+
+A mocked converter test proves adapter mapping only. It does not prove real Docling conversion. Real-format integration tests, Windows runtime checks, model-cache/offline checks, and CSnakes integration tests are separate release gates.

@@ -1,8 +1,8 @@
-"""Optional Docling-backed document conversion.
+"""Docling-backed document conversion.
 
-Docling remains an optional, lazily imported dependency. The adapter preserves
-Docling's complete native representation alongside the package's stable result
-contract so downstream consumers do not lose layout, hierarchy, or provenance.
+Docling is the default general-purpose conversion foundation. Its complete
+native document export is retained alongside the stable package result so
+normalization never becomes a lossy replacement for the source representation.
 """
 
 from __future__ import annotations
@@ -10,6 +10,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+
+# Common extensions mapped to Docling's documented input-format families.
+# This list describes the package's advertised common formats, not every
+# format that may be enabled by a particular Docling installation.
+_DOCLING_EXTENSIONS = (
+    ".pdf", ".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls",
+    ".odt", ".ods", ".odp", ".rtf", ".html", ".htm", ".md",
+    ".markdown", ".csv", ".txt", ".xml", ".png", ".jpg", ".jpeg",
+    ".tif", ".tiff", ".bmp", ".webp",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,11 +34,15 @@ class DoclingOptions:
 
 
 class DoclingBackend:
-    """Convert documents with Docling and retain its native document model."""
+    """Convert supported local documents with Docling."""
 
     def __init__(self, options: DoclingOptions | None = None, converter: Any = None) -> None:
         self.options = options or DoclingOptions()
         self._converter = converter
+
+    @property
+    def supported_extensions(self) -> tuple[str, ...]:
+        return _DOCLING_EXTENSIONS
 
     def _get_converter(self) -> Any:
         if self._converter is not None:
@@ -43,8 +58,8 @@ class DoclingBackend:
             from docling.document_converter import DocumentConverter, PdfFormatOption
         except ImportError as exc:
             raise ImportError(
-                "Docling support is optional. Install it with "
-                "pip install -e \".[docling]\"."
+                "The default document backend requires Docling. Install it with "
+                "pip install -e ".[docling]"."
             ) from exc
 
         pipeline_options = PdfPipelineOptions(
@@ -93,6 +108,11 @@ class DoclingBackend:
 
         conversion = self._get_converter().convert(str(path))
         document = conversion.document
+        if document is None:
+            errors = tuple(str(error) for error in getattr(conversion, "errors", ()) if error)
+            detail = "; ".join(errors) or "Docling did not produce a document."
+            raise RuntimeError(f"Document conversion failed for '{path}': {detail}")
+
         native = document.export_to_dict()
         text_segments: list[ExtractedText] = []
         blocks: list[ContentBlock] = []
@@ -104,18 +124,20 @@ class DoclingBackend:
             label_value = getattr(getattr(item, "label", None), "value", None)
             label = str(label_value or getattr(item, "label", "unknown")).lower()
             item_text = getattr(item, "text", None)
+            item_ref = str(getattr(item, "self_ref", f"item-{sequence}"))
+
             if label == "table":
                 kind = "table"
                 try:
                     tables.append({
-                        "id": getattr(item, "self_ref", f"table-{sequence}"),
+                        "id": item_ref,
                         "markdown": item.export_to_markdown(document),
                     })
                 except (AttributeError, TypeError, ValueError):
-                    tables.append({"id": getattr(item, "self_ref", f"table-{sequence}")})
+                    tables.append({"id": item_ref})
             elif label == "picture":
                 kind = "image"
-                images.append({"id": getattr(item, "self_ref", f"picture-{sequence}")})
+                images.append({"id": item_ref})
             elif isinstance(item_text, str):
                 kind = "text"
                 text_segments.append(
@@ -127,7 +149,7 @@ class DoclingBackend:
             bbox, page_number = _provenance(item)
             blocks.append(
                 ContentBlock(
-                    block_id=str(getattr(item, "self_ref", f"item-{sequence}")),
+                    block_id=item_ref,
                     sequence=sequence,
                     kind=kind,
                     source=SourceLocation(

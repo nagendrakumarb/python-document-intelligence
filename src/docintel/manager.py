@@ -60,8 +60,7 @@ class ContextualProcessingManager:
         warnings = list(context.warnings)
         if not context.blocks:
             warnings.append(
-                "No normalized content blocks are available yet. "
-                "Extractor-to-block normalization is a required next milestone."
+                "The selected conversion backend did not expose normalized content blocks."
             )
 
         return ProcessingPlan(decisions=tuple(decisions), warnings=tuple(warnings))
@@ -84,6 +83,7 @@ class DocumentIntelligenceManager:
         context = DocumentContext(
             metadata=extraction.metadata,
             blocks=extraction.blocks,
+            native_document=extraction.native_document,
             warnings=extraction.warnings,
         )
         plan = self.processing_manager.create_plan(context)

@@ -5,7 +5,11 @@ import fitz
 from openpyxl import Workbook
 from PIL import Image
 
-from docintel.core import DocumentIntelligence
+from docintel.core import DocumentIntelligence, LegacyExtractorBackend
+
+
+def _legacy_service() -> DocumentIntelligence:
+    return DocumentIntelligence(backend=LegacyExtractorBackend())
 
 
 def test_extracts_pdf_text(tmp_path: Path) -> None:
@@ -16,7 +20,7 @@ def test_extracts_pdf_text(tmp_path: Path) -> None:
     document.save(source)
     document.close()
 
-    result = DocumentIntelligence().extract(source)
+    result = _legacy_service().extract(source)
 
     assert result.content_type == "pdf"
     assert "PDF extraction works" in result.full_text
@@ -38,7 +42,7 @@ def test_extracts_excel_sheets_and_values(tmp_path: Path) -> None:
     workbook.save(source)
     workbook.close()
 
-    result = DocumentIntelligence().extract(source)
+    result = _legacy_service().extract(source)
 
     assert result.content_type == "spreadsheet"
     assert result.tables[0]["sheet_name"] == "Questions"
@@ -55,7 +59,7 @@ def test_extracts_image_metadata_and_preserves_original_bytes(tmp_path: Path) ->
     source = tmp_path / "sample.png"
     Image.new("RGB", (12, 8), "white").save(source)
 
-    result = DocumentIntelligence().extract(source)
+    result = _legacy_service().extract(source)
 
     image = result.images[0]
     assert result.content_type == "image"
@@ -68,6 +72,6 @@ def test_extracts_image_metadata_and_preserves_original_bytes(tmp_path: Path) ->
     assert result.blocks[0].source.bounding_box == (0.0, 0.0, 12.0, 8.0)
 
 
-def test_registers_all_document_formats() -> None:
-    supported = DocumentIntelligence().supported_extensions
+def test_legacy_backend_registers_its_supported_formats() -> None:
+    supported = _legacy_service().supported_extensions
     assert {".pdf", ".xlsx", ".png", ".txt"}.issubset(set(supported))

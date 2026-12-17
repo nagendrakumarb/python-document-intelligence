@@ -1,22 +1,26 @@
 # Python Document Intelligence
 
-A reusable, domain-independent **Document Intelligence Layer** for local applications. It sits above document parsers and OCR/vision engines, and below applications that need to interpret documents for a particular domain.
+A reusable, domain-independent **Document Intelligence Layer** for local applications. It sits above mature document-processing engines and below applications that interpret documents for a particular domain.
 
 ## Architecture
 
 ```text
 Domain-specific applications
             |
-   Document Intelligence Layer
+          CSnakes
             |
-     Docling / other engines
+Document Intelligence Layer
             |
- OCR / layout / tables / vision
+ Unified processing contract
+            |
+   Docling + specialist engines
+            |
+ OCR / layout / tables / images
             |
        Source documents
 ```
 
-The project reuses mature document-processing technology instead of rebuilding generic parsers. Its responsibility is to coordinate those capabilities, preserve structure and provenance, and provide a stable interface to applications.
+The project reuses mature document-processing technology rather than rebuilding generic parsers. Our responsibility is to coordinate those capabilities, preserve document context and provenance, and provide a stable interface to downstream applications.
 
 ## Access surfaces
 
@@ -25,63 +29,65 @@ The project reuses mature document-processing technology instead of rebuilding g
 - **REST API** — optional independent HTTP interface.
 - **CSnakes** — direct in-process Python integration for local .NET applications.
 
-The .NET Creator can call the Python core through CSnakes. It does not require an HTTP server or cloud hosting.
+The .NET Creator calls the same Python core through CSnakes. It does not require an HTTP server or cloud hosting.
 
-## Docling foundation (migration in progress)
+## Primary conversion backend
 
-The optional Docling adapter uses the current Docling v2 `DocumentConverter` and retains the complete `DoclingDocument.export_to_dict()` result alongside normalized blocks. This avoids discarding native hierarchy, tables, layout, and provenance.
+Docling is now the default conversion backend. It supports a broad range of document formats and provides a structured native document representation. We retain the full `DoclingDocument.export_to_dict()` output alongside our normalized result.
 
-Install the adapter:
+Install the package with the Docling extra:
 
 ```bash
 python -m pip install -e ".[docling]"
 ```
 
-Install Docling with its EasyOCR integration:
+For development and tests:
 
 ```bash
-python -m pip install -e ".[docling-easyocr]"
+python -m pip install -e ".[dev,docling]"
+pytest
+ruff check src tests
 ```
 
-Example:
+The default service is:
 
 ```python
-from docintel.docling_backend import DoclingBackend, DoclingOptions
+from docintel import DocumentIntelligence
 
-backend = DoclingBackend(
-    DoclingOptions(ocr_engine="easyocr", languages=("en",))
-)
-result = backend.extract("document.pdf")
+result = DocumentIntelligence().extract("document.pdf")
 print(result.full_text)
-print(result.native_document)  # complete DoclingDocument dictionary
+print(result.native_document)
 ```
 
-The first conversion may download model artifacts. Models can be pre-cached for local/offline use. The adapter is optional while we validate Windows compatibility, representative document formats, model/runtime requirements, and extraction quality. It is not yet the default backend.
+The original lightweight extractors remain available explicitly for migration comparison:
 
-## Existing capabilities
+```python
+from docintel.core import DocumentIntelligence, LegacyExtractorBackend
 
-The legacy lightweight extraction path currently supports text, PDF, Excel, and common image formats. It remains during the Docling migration so we can compare outputs before removing duplicate implementations.
+legacy = DocumentIntelligence(backend=LegacyExtractorBackend())
+result = legacy.extract("document.pdf")
+```
+
+Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. Windows runtime behavior, representative-format conversion quality, image-asset preservation, and CSnakes compatibility remain validation tasks; they are not claimed as complete.
 
 ## Design principles
 
 - Domain-neutral document understanding.
 - Reuse mature libraries; do not duplicate their mature capabilities.
-- Preserve original content, hierarchy, reading order, coordinates, and provenance.
-- Keep heavy engines optional and lazily loaded.
+- Preserve native structure and source provenance alongside normalized data.
+- Keep text, visuals and their relationships connected.
+- Keep optional specialist engines separate until their value is demonstrated.
 - Never silently invent extracted content or associations.
-- Report uncertainty and support human review.
+- Report conversion errors and uncertainty.
 - Support local execution; cloud hosting is not required.
-- Make accuracy claims only from benchmark results.
+- Make accuracy claims only from representative benchmarks.
 
-## Install and test
+## Current migration status
 
-Requires Python 3.11+ for the current package configuration.
-
-```bash
-python -m pip install -e ".[dev,pdf,excel,images]"
-pytest
-ruff check src tests
-```
+- Docling is the default service backend.
+- The legacy extractor registry remains as an explicit comparison backend.
+- Native Docling data is carried into the document context.
+- Real Docling conversion on representative documents and Windows/CSnakes validation are still pending.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
