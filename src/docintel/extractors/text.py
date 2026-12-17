@@ -3,7 +3,13 @@
 from pathlib import Path
 
 from docintel.errors import ExtractionError
-from docintel.models import ContentBlock, ExtractedText, ExtractionResult, SourceLocation, metadata_for
+from docintel.models import (
+    ContentBlock,
+    ExtractedText,
+    ExtractionResult,
+    SourceLocation,
+    metadata_for,
+)
 
 
 class PlainTextExtractor:
