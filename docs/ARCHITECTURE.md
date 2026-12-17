@@ -44,7 +44,7 @@ Picture pixels are extracted through Docling's documented `PictureItem.get_image
 - Backend coordination and explicit capability reporting.
 - Preservation of native document data alongside normalized blocks.
 - Consistent source metadata, warnings and provenance, including the original bounding-box coordinate origin.
-- Contextual relationships between text, visuals and tables.
+- Contextual relationships between text, visuals and tables. The normalized block contract carries typed Docling reference IDs for parent, children, captions, references and footnotes; the native export remains authoritative.
 - Optional specialist processing only where measurable gaps exist.
 - Confidence and human-review hooks without inventing meaning.
 
