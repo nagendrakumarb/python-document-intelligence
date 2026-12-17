@@ -89,7 +89,7 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 - Native Docling data is carried into the document context.
 - Normalized table results retain per-cell text, grid positions, spans and header flags alongside Markdown and the complete native representation; a real DOCX table verifies cell text, header flags and row coordinates in CI.
 - A real DOCX fixture verifies embedded picture extraction and the asset link, plus structured table-cell extraction. Caption text is preserved, but explicit picture-caption association is not exposed by that fixture. Reading-order and hierarchy assertions are verified in CI.
-- A real PDF fixture verifies extracted text and page-level provenance fields (page number, bounding box and coordinate origin).
+- A real PDF fixture verifies extracted text, page number, bounding box and coordinate origin through the actual Docling conversion integration job; both standard and Docling integration CI jobs passed.
 - Broader real-format coverage and Windows/CSnakes validation remain in progress.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
