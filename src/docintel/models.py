@@ -121,6 +121,7 @@ class ExtractionResult:
     warnings: tuple[str, ...] = ()
     engine: str = "unknown"
     blocks: tuple[ContentBlock, ...] = ()
+    native_document: dict[str, Any] | None = None
 
     @property
     def full_text(self) -> str:
