@@ -167,6 +167,12 @@ class DoclingBackend:
                     ),
                     text=item_text if isinstance(item_text, str) else None,
                     asset_id=image_asset_ids.get(item_ref),
+                    related_block_ids=_related_refs(item),
+                    parent_block_id=_single_ref(item, "parent"),
+                    child_block_ids=_reference_ids(item, "children"),
+                    caption_block_ids=_reference_ids(item, "captions"),
+                    reference_block_ids=_reference_ids(item, "references"),
+                    footnote_block_ids=_reference_ids(item, "footnotes"),
                     attributes={"docling_label": label, "hierarchy_level": level},
                 )
             )
@@ -229,3 +235,38 @@ def _provenance(
 
 def _page_number(item: Any) -> int | None:
     return _provenance(item)[1]
+
+
+def _reference_id(reference: Any) -> str | None:
+    """Return Docling's original reference pointer without resolving or guessing."""
+    value = getattr(reference, "cref", None)
+    if value is None:
+        value = getattr(reference, "self_ref", None)
+    return str(value) if value is not None else None
+
+
+def _single_ref(item: Any, attribute: str) -> str | None:
+    """Read one optional Docling reference such as a parent pointer."""
+    return _reference_id(getattr(item, attribute, None))
+
+
+def _reference_ids(item: Any, attribute: str) -> tuple[str, ...]:
+    """Read an ordered collection of Docling reference pointers."""
+    references = getattr(item, attribute, None) or ()
+    return tuple(
+        reference_id
+        for reference in references
+        if (reference_id := _reference_id(reference)) is not None
+    )
+
+
+def _related_refs(item: Any) -> tuple[str, ...]:
+    """Collect explicit native relationships while retaining their typed fields."""
+    references = (
+        (_single_ref(item, "parent"),)
+        + _reference_ids(item, "children")
+        + _reference_ids(item, "captions")
+        + _reference_ids(item, "references")
+        + _reference_ids(item, "footnotes")
+    )
+    return tuple(dict.fromkeys(reference for reference in references if reference))
