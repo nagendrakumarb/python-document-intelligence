@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 
+
 # Common extensions mapped to Docling's documented input-format families.
 # This list describes the package's advertised common formats, not every
 # format that may be enabled by a particular Docling installation.
