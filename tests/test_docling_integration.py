@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import struct
 import zlib
 from io import BytesIO
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.shared import Inches
+import fitz
 
 from docintel.docling_backend import DoclingBackend
 
@@ -119,3 +121,29 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     assert all(
         not block.caption_block_ids for block in picture_blocks
     ), "The adapter must not infer a caption relationship from proximity"
+
+
+def test_real_docling_pdf_preserves_page_and_coordinate_provenance(tmp_path: Path):
+    source = tmp_path / "provenance-sample.pdf"
+    pdf = fitz.open()
+    page = pdf.new_page(width=612, height=792)
+    page.insert_text((72, 100), "PDF provenance integration sample", fontsize=12)
+    page.draw_rect(fitz.Rect(70, 80, 300, 120), color=(0, 0, 0))
+    pdf.save(source)
+    pdf.close()
+
+    result = DoclingBackend().extract(source)
+
+    matching_blocks = [
+        block
+        for block in result.blocks
+        if block.text and "PDF provenance integration sample" in block.text
+    ]
+    assert matching_blocks, "Docling should extract the known PDF text"
+    block = matching_blocks[0]
+    assert block.source.page_number == 1
+    assert block.source.bounding_box is not None
+    assert len(block.source.bounding_box) == 4
+    assert all(math.isfinite(value) for value in block.source.bounding_box)
+    assert block.source.coordinate_origin is not None
+    assert block.source.coordinate_space == "docling_page"
