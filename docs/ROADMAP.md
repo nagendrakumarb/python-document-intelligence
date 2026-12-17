@@ -9,15 +9,17 @@
 - [x] Add image metadata extraction and original-byte preservation (Pillow).
 - [x] Define context-preserving content blocks, source locations, attached OCR observations, and processing-plan contracts.
 - [x] Add an initial Document Intelligence Manager and conservative contextual routing policy.
+- [x] Add a pluggable OCR engine contract and lazy EasyOCR adapter.
+- [x] Add OCR confidence and bounding-box observations attached to original visual blocks.
 - [ ] Populate ordered content blocks from each extractor without losing reading order or image relationships.
-- [ ] Add optional EasyOCR integration as a supported OCR engine.
-- [ ] Add OCR engine interface and benchmark EasyOCR against PaddleOCR/Tesseract on a shared English test corpus.
-- [ ] Add model-assisted contextual routing for native text, OCR, visual, table, and multimodal processing.
+- [ ] Benchmark EasyOCR against PaddleOCR/Tesseract on a shared English test corpus.
+- [ ] Add image preprocessing with coordinate-transform tracking.
+- [ ] Add model-assisted contextual routing for text, OCR, visual, table, and multimodal processing.
 - [ ] Add image/diagram understanding while preserving visual context.
 - [ ] Add structured question, option, answer, and explanation extraction.
 - [ ] Add reviewable question/image association suggestions.
 - [ ] Add confidence, validation, and source-location reporting.
 - [ ] Add CSnakes runtime compatibility tests and .NET integration sample.
-- [ ] Add sample documents, tutorials, packaging, release automation, and handover guide.
+- [ ] Add tutorials, packaging, release automation, and handover guide.
 
-Each milestone must include tests, documentation, and a clear statement of supported formats and known limitations. Accuracy claims must be based on benchmark results, not assumptions.
+Each milestone includes tests, documentation, supported capabilities, and known limitations. Accuracy claims must be benchmark-based.
