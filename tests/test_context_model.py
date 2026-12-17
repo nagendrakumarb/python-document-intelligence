@@ -1,11 +1,23 @@
+from docintel.manager import ContextualProcessingManager, DocumentIntelligenceManager
 from docintel.models import (
     ContentBlock,
+    DocumentContext,
+    DocumentMetadata,
     ProcessingAction,
     ProcessingDecision,
     ProcessingPlan,
     SourceLocation,
     TextObservation,
 )
+
+
+def _metadata() -> DocumentMetadata:
+    return DocumentMetadata(
+        source_path="/tmp/puzzle.png",
+        filename="puzzle.png",
+        extension=".png",
+        size_bytes=100,
+    )
 
 
 def test_visual_block_keeps_ocr_text_attached_to_its_image() -> None:
@@ -32,11 +44,32 @@ def test_visual_block_keeps_ocr_text_attached_to_its_image() -> None:
     assert block.source.page_number == 1
 
 
-def test_processing_plan_can_request_multimodal_review() -> None:
-    actions: tuple[ProcessingAction, ...] = (
-        "multimodal_understanding",
-        "human_review",
+def test_visual_puzzle_is_routed_as_multimodal_not_flat_text() -> None:
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="puzzle-image",
+                sequence=0,
+                kind="visual",
+                asset_id="puzzle-image-asset",
+                text_observations=(TextObservation(text="Find the pattern", engine="easyocr"),),
+            ),
+        ),
     )
+
+    plan = ContextualProcessingManager().create_plan(context)
+
+    assert plan.decisions[0].actions == (
+        "ocr",
+        "visual_understanding",
+        "multimodal_understanding",
+    )
+    assert plan.decisions[0].requires_human_review
+
+
+def test_processing_plan_supports_explicit_review() -> None:
+    actions: tuple[ProcessingAction, ...] = ("multimodal_understanding", "human_review")
     decision = ProcessingDecision(
         block_id="puzzle-image",
         actions=actions,
@@ -48,3 +81,14 @@ def test_processing_plan_can_request_multimodal_review() -> None:
 
     assert plan.decisions[0].actions == actions
     assert plan.decisions[0].requires_human_review
+
+
+def test_manager_reports_when_extractors_do_not_yet_emit_blocks(tmp_path) -> None:
+    source = tmp_path / "notes.txt"
+    source.write_text("A simple paragraph.", encoding="utf-8")
+
+    analysis = DocumentIntelligenceManager().analyze(str(source))
+
+    assert analysis.extraction.full_text == "A simple paragraph."
+    assert analysis.context.blocks == ()
+    assert any("normalization is a required next milestone" in warning for warning in analysis.processing_plan.warnings)

@@ -69,6 +69,15 @@ class ContentBlock:
 
 
 @dataclass(frozen=True, slots=True)
+class DocumentContext:
+    """A document represented as ordered content blocks with original provenance."""
+
+    metadata: DocumentMetadata
+    blocks: tuple[ContentBlock, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class ProcessingDecision:
     """A proposed processing route for a block, with an auditable rationale."""
 
@@ -117,6 +126,15 @@ class ExtractionResult:
     def to_dict(self) -> dict[str, Any]:
         """Convert the result to JSON-friendly built-in Python values."""
         return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentAnalysis:
+    """Extraction plus a context-preserving processing plan."""
+
+    extraction: ExtractionResult
+    context: DocumentContext
+    processing_plan: ProcessingPlan
 
 
 def metadata_for(path: Path) -> DocumentMetadata:

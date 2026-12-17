@@ -1,17 +1,29 @@
 # Python Document Intelligence
 
-A modular Python platform for extracting, processing, and structuring information from documents.
+A modular Python platform for extracting, preserving, understanding, and structuring information from documents.
 
 ## One core, multiple access surfaces
 
 - **Python library** — reusable functionality for Python applications.
 - **CLI** — independent terminal interface.
 - **REST API** — optional independent HTTP interface.
-- **CSnakes** — direct Python integration for the .NET Creator application.
+- **CSnakes** — direct in-process Python integration for the .NET Creator application.
 
-**Important:** .NET Creator must call the Python core through CSnakes. It must not call this product's REST API or require an HTTP server. Every adapter delegates to the same core; processing logic is never duplicated.
+**Important:** .NET Creator calls the Python core through CSnakes. It does not call this product's REST API or require an HTTP server. Every adapter delegates to the same core; processing logic is not duplicated.
 
-## Implemented in the current milestone
+## Core design principle: preserve context before interpreting
+
+A puzzle, chart, labelled diagram, or illustrated instruction may depend on the relationship between text and visual elements. The system must not split text from images merely because OCR can recognize words.
+
+The architecture therefore introduces:
+- Ordered, source-traceable content blocks.
+- OCR text observations that can remain attached to the image where they were found.
+- Processing plans that distinguish native text, OCR, visual understanding, multimodal understanding, table analysis, and human review.
+- Conservative handling of uncertain content.
+
+The current routing policy is a deterministic foundation, not yet an AI vision system. Visual and multimodal model integration and extractor-to-block normalization are upcoming milestones.
+
+## Implemented extraction
 
 - UTF-8 text and Markdown-like file extraction.
 - PDF page text extraction and embedded-image extraction using PyMuPDF.
@@ -19,15 +31,14 @@ A modular Python platform for extracting, processing, and structuring informatio
 - Image metadata extraction and preservation of original image bytes using Pillow.
 - Shared extraction result format with source path, page/sheet/region traceability.
 - CLI, optional REST API, and CSnakes-compatible Python entrypoints.
-- Automated tests and GitHub Actions CI.
+- Context-preserving content-block, OCR-observation, processing-decision, and analysis-plan contracts.
+- Initial context-aware manager and tests.
 
-PDFs without selectable text return a warning; OCR is a separate upcoming capability. Excel formulas are retained as formulas rather than recalculated. Image extraction preserves the original bytes as Base64 in the result.
+PDFs without selectable text return a warning; OCR is not yet integrated. Excel formulas are retained as formulas rather than recalculated. Image extraction preserves original bytes as Base64 in the result.
 
 ## Install and test
 
 Requires Python 3.11+.
-
-Install all currently implemented document engines:
 
 ```bash
 python -m pip install -e ".[dev,pdf,excel,images]"
@@ -35,25 +46,28 @@ pytest
 ruff check src tests
 ```
 
-Install optional interfaces with `pip install -e ".[api,dev]`. Install only the engines you need using the `pdf`, `excel`, and `images` extras.
+Install optional interfaces with `pip install -e ".[api,dev]"`. OCR remains an optional extra and is not yet wired into the processing pipeline.
+
+## OCR and visual understanding
+
+EasyOCR remains a planned supported engine. PaddleOCR and Tesseract are alternatives to benchmark, not assumed replacements. OpenCV is used for image processing, not text recognition.
+
+OCR recognizes text. It does not, by itself, understand a puzzle or diagram. Visual and multimodal understanding must preserve the original visual context and be validated independently.
 
 ## Design principles
 
 - One core, multiple adapters.
-- Explicit contracts, predictable errors, and source traceability.
-- Preserve original files; never silently invent extracted content.
-- Heavy engines remain optional.
-- Uncertain question/image associations must be reviewable.
-- Keep OCR (text recognition) separate from semantic interpretation or puzzle solving.
+- Preserve original files and assets.
+- Preserve source order, coordinates, and relationships.
+- Understand context before separating text and images.
+- Never silently invent extracted content or associations.
+- Keep heavy engines optional and lazily loaded.
+- Send uncertain results for human review.
+- Accuracy claims must be supported by benchmark results.
 
 ## Roadmap
 
-1. Core contracts, registry, text extraction, CLI, API, tests and CI.
-2. PDF, Excel and image extraction.
-3. OCR engine integration (EasyOCR optional).
-4. Structured question, option, answer, and explanation extraction.
-5. Image classification and reviewable question/image association suggestions.
-6. CSnakes runtime compatibility tests, examples, packaging, release automation, and handover documentation.
+See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 

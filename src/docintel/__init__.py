@@ -1,7 +1,33 @@
 """Python Document Intelligence public package."""
 
 from docintel.core import DocumentIntelligence
-from docintel.models import DocumentMetadata, ExtractedText, ExtractionResult
+from docintel.manager import ContextualProcessingManager, DocumentIntelligenceManager
+from docintel.models import (
+    ContentBlock,
+    DocumentAnalysis,
+    DocumentContext,
+    DocumentMetadata,
+    ExtractedText,
+    ExtractionResult,
+    ProcessingDecision,
+    ProcessingPlan,
+    SourceLocation,
+    TextObservation,
+)
 
-__all__ = ["DocumentIntelligence", "DocumentMetadata", "ExtractedText", "ExtractionResult"]
+__all__ = [
+    "ContentBlock",
+    "ContextualProcessingManager",
+    "DocumentAnalysis",
+    "DocumentContext",
+    "DocumentIntelligence",
+    "DocumentIntelligenceManager",
+    "DocumentMetadata",
+    "ExtractedText",
+    "ExtractionResult",
+    "ProcessingDecision",
+    "ProcessingPlan",
+    "SourceLocation",
+    "TextObservation",
+]
 __version__ = "0.1.0"

@@ -8,10 +8,11 @@
 - [x] Add Excel workbook/sheet extraction (openpyxl).
 - [x] Add image metadata extraction and original-byte preservation (Pillow).
 - [x] Define context-preserving content blocks, source locations, attached OCR observations, and processing-plan contracts.
+- [x] Add an initial Document Intelligence Manager and conservative contextual routing policy.
 - [ ] Populate ordered content blocks from each extractor without losing reading order or image relationships.
 - [ ] Add optional EasyOCR integration as a supported OCR engine.
 - [ ] Add OCR engine interface and benchmark EasyOCR against PaddleOCR/Tesseract on a shared English test corpus.
-- [ ] Add contextual routing for native text, OCR, visual, table, and multimodal processing.
+- [ ] Add model-assisted contextual routing for native text, OCR, visual, table, and multimodal processing.
 - [ ] Add image/diagram understanding while preserving visual context.
 - [ ] Add structured question, option, answer, and explanation extraction.
 - [ ] Add reviewable question/image association suggestions.
