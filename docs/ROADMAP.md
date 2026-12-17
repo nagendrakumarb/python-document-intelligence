@@ -18,6 +18,7 @@
 - [ ] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV and image samples.
 - [ ] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
 - [ ] Verify layout, reading order, table cells, hierarchy and provenance survive normalization.
+- [x] Add typed normalized references for Docling parent, child, caption, reference and footnote relationships; verify adapter mapping with unit tests.
 - [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
 - [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
 - [ ] Integrate OpenCV only where benchmarks demonstrate a measurable preprocessing gap.
@@ -27,5 +28,7 @@
 - [ ] Add document-level validation, confidence reporting and human-review hooks.
 - [ ] Retire legacy extractors only after output parity and migration checks.
 - [ ] Add packaging, release automation and user documentation.
+
+Relationship normalization currently preserves explicit Docling reference IDs only; it does not infer semantic links. Real-document integration coverage must verify these relationships before this milestone is considered fully validated.
 
 Every milestone must distinguish mocked tests from real conversion evidence. The layer remains domain-neutral; domain-specific interpretation belongs in consuming applications.
