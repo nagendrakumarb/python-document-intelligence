@@ -80,8 +80,8 @@ def _rotation_transform(cv2: Any, width: int, height: int, degrees: float):
     matrix = cv2.getRotationMatrix2D(center, degrees, 1.0)
     cosine = abs(matrix[0, 0])
     sine = abs(matrix[0, 1])
-    new_width = int(round(height * sine + width * cosine))
-    new_height = int(round(height * cosine + width * sine))
+    new_width = round(height * sine + width * cosine)
+    new_height = round(height * cosine + width * sine)
     matrix[0, 2] += new_width / 2.0 - center[0]
     matrix[1, 2] += new_height / 2.0 - center[1]
     transform = CoordinateTransform(
@@ -171,8 +171,8 @@ class ImagePreprocessor:
             operations.append("clahe_contrast")
         if settings.max_dimension is not None and max(width, height) > settings.max_dimension:
             scale = settings.max_dimension / max(width, height)
-            new_width = max(1, int(round(width * scale)))
-            new_height = max(1, int(round(height * scale)))
+            new_width = max(1, round(width * scale))
+            new_height = max(1, round(height * scale))
             image = cv2.resize(
                 image, (new_width, new_height), interpolation=cv2.INTER_AREA
             )
