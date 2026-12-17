@@ -133,7 +133,22 @@ class DoclingBackend:
         images: list[dict[str, Any]] = []
         image_asset_ids: dict[str, str] = {}
 
-        for sequence, pair in enumerate(document.iterate_items(traverse_pictures=True)):
+        # Docling's iterate_items(traverse_pictures=True) traverses text
+        # children inside pictures; it does not guarantee that top-level
+        # PictureItems themselves are yielded. Read the authoritative
+        # document.pictures collection as well, without duplicating any item.
+        ordered_items = list(document.iterate_items(traverse_pictures=True))
+        seen_refs = {
+            str(getattr(item, "self_ref", ""))
+            for item, _level in ordered_items
+        }
+        for picture in getattr(document, "pictures", ()) or ():
+            picture_ref = str(getattr(picture, "self_ref", ""))
+            if picture_ref and picture_ref not in seen_refs:
+                ordered_items.append((picture, 0))
+                seen_refs.add(picture_ref)
+
+        for sequence, pair in enumerate(ordered_items):
             item, level = pair
             label_value = getattr(getattr(item, "label", None), "value", None)
             label = str(label_value or getattr(item, "label", "unknown")).lower()
