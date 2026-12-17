@@ -252,3 +252,24 @@ def test_real_docling_extracts_text_from_image_only_scanned_pdf(tmp_path: Path):
     ]
     assert matching_blocks
     assert matching_blocks[0].source.page_number == 1
+
+
+def test_docling_advertises_only_the_declared_common_extensions():
+    backend = DoclingBackend()
+    assert {".pdf", ".docx", ".pptx", ".xlsx", ".html", ".md", ".csv", ".png", ".jpg"} <= set(
+        backend.supported_extensions
+    )
+    assert ".bin" not in backend.supported_extensions
+
+
+@pytest.mark.parametrize("source_kind", ["missing", "directory"])
+def test_docling_reports_invalid_source_paths_before_conversion(tmp_path: Path, source_kind: str):
+    source = tmp_path / "not-a-document"
+    if source_kind == "directory":
+        source.mkdir()
+        expected_error = IsADirectoryError
+    else:
+        expected_error = FileNotFoundError
+
+    with pytest.raises(expected_error):
+        DoclingBackend().extract(source)
