@@ -36,6 +36,8 @@ The original lightweight extractors are retained behind `LegacyExtractorBackend`
 
 Custom PDF OCR/table options are currently configured for the PDF pipeline only. Other formats use Docling's format defaults. This distinction must remain explicit until format-specific needs are established and tested.
 
+Picture pixels are extracted through Docling's documented `PictureItem.get_image(document)` API when available and serialized as PNG data in the normalized image asset collection. The corresponding content block receives the same stable Docling item reference as `asset_id`. PDF picture rendering is enabled by the backend option `generate_picture_images`; the complete native Docling export remains authoritative. A detected picture may still have no rendered pixels, in which case its identity and native metadata are retained without fabricating an asset.
+
 ## Responsibilities owned by this layer
 
 - One stable processing entrypoint for all adapters.
