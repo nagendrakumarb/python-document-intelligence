@@ -11,31 +11,31 @@ A modular Python platform for extracting, processing, and structuring informatio
 
 **Important:** .NET Creator must call the Python core through CSnakes. It must not call this product's REST API or require an HTTP server. Every adapter delegates to the same core; processing logic is never duplicated.
 
-```text
-Python apps ───────┐
-CLI ───────────────┤
-REST API ──────────┼──> Python Document Intelligence Core
-.NET Creator ─CSnakes┘             │
-                          Extractors / OCR / Intelligence
-```
+## Implemented in the current milestone
 
-## Initial capabilities
+- UTF-8 text and Markdown-like file extraction.
+- PDF page text extraction and embedded-image extraction using PyMuPDF.
+- Excel workbook and worksheet extraction using openpyxl.
+- Image metadata extraction and preservation of original image bytes using Pillow.
+- Shared extraction result format with source path, page/sheet/region traceability.
+- CLI, optional REST API, and CSnakes-compatible Python entrypoints.
+- Automated tests and GitHub Actions CI.
 
-The first implementation establishes a typed extraction contract, a registry-based extractor architecture, a working text-file extractor, CLI, optional FastAPI adapter, and automated tests. PDF, spreadsheet, image, OCR, question intelligence, and richer image association engines are planned as modular additions.
+PDFs without selectable text return a warning; OCR is a separate upcoming capability. Excel formulas are retained as formulas rather than recalculated. Image extraction preserves the original bytes as Base64 in the result.
 
 ## Install and test
 
 Requires Python 3.11+.
 
+Install all currently implemented document engines:
+
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,pdf,excel,images]"
 pytest
+ruff check src tests
 ```
 
-Install optional interfaces with `pip install -e ".[api,dev]"`.
+Install optional interfaces with `pip install -e ".[api,dev]`. Install only the engines you need using the `pdf`, `excel`, and `images` extras.
 
 ## Design principles
 
@@ -51,9 +51,9 @@ Install optional interfaces with `pip install -e ".[api,dev]"`.
 1. Core contracts, registry, text extraction, CLI, API, tests and CI.
 2. PDF, Excel and image extraction.
 3. OCR engine integration (EasyOCR optional).
-4. Question/option/answer extraction with source traceability.
-5. Image classification and association suggestions.
-6. CSnakes entrypoints, examples, packaging and handover documentation.
+4. Structured question, option, answer, and explanation extraction.
+5. Image classification and reviewable question/image association suggestions.
+6. CSnakes runtime compatibility tests, examples, packaging, release automation, and handover documentation.
 
 ## License
 
