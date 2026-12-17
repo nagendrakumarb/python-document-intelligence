@@ -5,6 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip("openpyxl", reason="Install the optional office dependencies to run XLSX tests")
+pytest.importorskip("pptx", reason="Install the optional office dependencies to run PPTX tests")
+
 from openpyxl import Workbook
 from pptx import Presentation
 from pptx.util import Inches
