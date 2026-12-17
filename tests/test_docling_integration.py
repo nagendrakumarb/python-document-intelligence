@@ -142,8 +142,8 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     ("suffix", "sample", "expected"),
     [
         (".html", "<html><body><h1>HTML integration heading</h1><p>HTML body sample.</p></body></html>", "HTML body sample."),
-        (".md", "# Markdown integration heading\\n\\nMarkdown body sample.", "Markdown body sample."),
-        (".csv", "Item,Quantity\\nPencils,12\\n", "Pencils"),
+        (".md", "# Markdown integration heading\n\nMarkdown body sample.", "Markdown body sample."),
+        (".csv", "Item,Quantity\nPencils,12\n", "Pencils"),
     ],
 )
 def test_real_docling_converts_additional_text_formats(
