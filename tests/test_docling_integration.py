@@ -8,9 +8,9 @@ import zlib
 from io import BytesIO
 from pathlib import Path
 
+import fitz
 from docx import Document
 from docx.shared import Inches
-import fitz
 
 from docintel.docling_backend import DoclingBackend
 
