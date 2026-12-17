@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from docintel.errors import ExtractionError
-from docintel.models import ExtractionResult, ExtractedText, metadata_for
+from docintel.models import ExtractedText, ExtractionResult, metadata_for
 
 
 def _cell_value(value: Any) -> str | int | float | bool | None:
