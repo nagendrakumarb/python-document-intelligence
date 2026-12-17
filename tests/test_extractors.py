@@ -1,0 +1,62 @@
+import base64
+from pathlib import Path
+
+import fitz
+from openpyxl import Workbook
+from PIL import Image
+
+from docintel.core import DocumentIntelligence
+
+
+def test_extracts_pdf_text(tmp_path: Path) -> None:
+    source = tmp_path / "sample.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "PDF extraction works")
+    document.save(source)
+    document.close()
+
+    result = DocumentIntelligence().extract(source)
+
+    assert result.content_type == "pdf"
+    assert "PDF extraction works" in result.full_text
+    assert result.text[0].page_number == 1
+    assert result.engine == "pymupdf"
+
+
+def test_extracts_excel_sheets_and_values(tmp_path: Path) -> None:
+    source = tmp_path / "sample.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Questions"
+    sheet.append(["Question", "Answer"])
+    sheet.append(["What is 2 + 2?", 4])
+    workbook.save(source)
+    workbook.close()
+
+    result = DocumentIntelligence().extract(source)
+
+    assert result.content_type == "spreadsheet"
+    assert result.tables[0]["sheet_name"] == "Questions"
+    assert result.tables[0]["rows"][1] == ["What is 2 + 2?", 4]
+    assert "What is 2 + 2?" in result.full_text
+    assert result.text[0].source_region == "A1:B2"
+
+
+def test_extracts_image_metadata_and_preserves_original_bytes(tmp_path: Path) -> None:
+    source = tmp_path / "sample.png"
+    Image.new("RGB", (12, 8), "white").save(source)
+
+    result = DocumentIntelligence().extract(source)
+
+    image = result.images[0]
+    assert result.content_type == "image"
+    assert image["width"] == 12
+    assert image["height"] == 8
+    assert base64.b64decode(str(image["data_base64"])) == source.read_bytes()
+
+
+def test_registers_all_document_formats() -> None:
+    supported = DocumentIntelligence().supported_extensions
+    assert {".pdf", ".xlsx", ".png", ".txt"}.issubset(set(supported))
