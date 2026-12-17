@@ -34,11 +34,11 @@ packages = ["src/docintel"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra"
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+src = ["src"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["docintel"]
