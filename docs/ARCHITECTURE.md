@@ -44,7 +44,7 @@ Picture pixels are extracted through Docling's documented `PictureItem.get_image
 - Backend coordination and explicit capability reporting.
 - Preservation of native document data alongside normalized blocks.
 - Consistent source metadata, warnings and provenance, including the original bounding-box coordinate origin when the selected Docling format pipeline supplies geometry. The tested DOCX pipeline currently emits no bounding boxes; the adapter preserves that absence rather than fabricating coordinates. PDF geometry is verified by a real integration fixture.
-- Contextual relationships between text, visuals and tables. The normalized block contract carries typed Docling reference IDs for parent, children, captions, references and footnotes; the native export remains authoritative. A real DOCX fixture confirms that a Word Caption-style paragraph is preserved separately, but the tested Docling conversion does not explicitly link it to the picture. We do not infer that link from layout or adjacency.
+- Contextual relationships between text, visuals and tables. The normalized block contract carries typed Docling reference IDs for parent, children, captions, references and footnotes; the native export remains authoritative. A real DOCX fixture verifies that explicit parent-child references survive normalization and resolve to the corresponding normalized blocks. The same fixture confirms that a Word Caption-style paragraph is preserved separately, but the tested Docling conversion does not explicitly link it to the picture. We do not infer that link from layout or adjacency.
 - Optional specialist processing only where measurable gaps exist.
 - Confidence and human-review hooks without inventing meaning.
 
