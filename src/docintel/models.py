@@ -38,6 +38,7 @@ class SourceLocation:
     source_region: str | None = None
     bounding_box: tuple[float, float, float, float] | None = None
     coordinate_space: str | None = None
+    coordinate_origin: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
