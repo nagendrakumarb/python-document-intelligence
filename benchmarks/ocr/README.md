@@ -39,4 +39,17 @@ python benchmarks/ocr/score.py predictions.json --output report.json
 
 The scorer requires exactly one prediction for every sample. It reports per-sample, per-condition and overall CER/WER. Normalization uses Unicode NFKC and collapses whitespace; case and punctuation remain significant. CER/WER are micro-averages (total edit distance divided by total reference characters/words), not averages of sample rates. For an empty reference, an empty hypothesis scores 0 and a non-empty hypothesis scores 1. Raw reference and hypothesis text are retained in the report.
 
-The scorer is engine-independent. It does not run OCR or establish an OCR winner; engine runners and measured baselines are subsequent milestones.
+## Run OCR engines
+
+Run both engines separately against the same generated image files:
+
+```bash
+python benchmarks/ocr/run_engine.py docling --output benchmarks/ocr/results/docling.json
+python benchmarks/ocr/run_engine.py easyocr --output benchmarks/ocr/results/easyocr.json
+python benchmarks/ocr/score.py benchmarks/ocr/results/docling.json --output benchmarks/ocr/results/docling-report.json
+python benchmarks/ocr/score.py benchmarks/ocr/results/easyocr.json --output benchmarks/ocr/results/easyocr-report.json
+```
+
+Install `.[docling-easyocr,images]` for the Docling pipeline configured with its EasyOCR OCR engine, and `.[ocr,images]` for direct EasyOCR. The runner writes raw prediction JSON and a sidecar metadata file with package versions, platform, per-sample runtime and failures. These are separate execution paths but currently share the EasyOCR recognition engine; this comparison evaluates integration-path differences, not independent OCR model quality. Keep generated results out of source control unless a run is intentionally archived.
+
+The scorer is engine-independent. Do not declare a winner until real runs have completed on the same corpus and the recorded configurations and failures have been reviewed.
