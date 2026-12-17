@@ -68,6 +68,11 @@ class ContentBlock:
     asset_id: str | None = None
     text_observations: tuple[TextObservation, ...] = ()
     related_block_ids: tuple[str, ...] = ()
+    parent_block_id: str | None = None
+    child_block_ids: tuple[str, ...] = ()
+    caption_block_ids: tuple[str, ...] = ()
+    reference_block_ids: tuple[str, ...] = ()
+    footnote_block_ids: tuple[str, ...] = ()
     attributes: dict[str, Any] | None = None
 
 
