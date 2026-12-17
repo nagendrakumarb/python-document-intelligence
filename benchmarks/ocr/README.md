@@ -41,7 +41,7 @@ The scorer requires exactly one prediction for every sample. It reports per-samp
 
 ## Run OCR engines
 
-Run both engines separately against the same generated image files:
+Run both execution paths separately against the same generated image files:
 
 ```bash
 python benchmarks/ocr/run_engine.py docling --output benchmarks/ocr/results/docling.json
@@ -53,3 +53,16 @@ python benchmarks/ocr/score.py benchmarks/ocr/results/easyocr.json --output benc
 Install `.[docling-easyocr,images]` for the Docling pipeline configured with its EasyOCR OCR engine, and `.[ocr,images]` for direct EasyOCR. The runner writes raw prediction JSON and a sidecar metadata file with package versions, platform, per-sample runtime and failures. These are separate execution paths but currently share the EasyOCR recognition engine; this comparison evaluates integration-path differences, not independent OCR model quality. Keep generated results out of source control unless a run is intentionally archived.
 
 The scorer is engine-independent. Do not declare a winner until real runs have completed on the same corpus and the recorded configurations and failures have been reviewed.
+
+## Controlled preprocessing experiments
+
+The preprocessing runner holds the OCR engine (direct EasyOCR), language configuration and source corpus constant. It compares an untouched baseline with isolated deskew, denoising, contrast enhancement and adaptive-threshold variants, plus one combined variant:
+
+```bash
+python -m pip install -e ".[ocr,opencv,images]"
+python benchmarks/ocr/run_preprocessing.py --output-dir benchmarks/ocr/results/preprocessing
+```
+
+Each variant produces raw prediction JSON and a scored per-sample/per-condition report. The metadata records the exact preprocessing options, package versions, platform, per-sample runtime and failures. Processed images are temporary; source corpus images are not overwritten.
+
+This is an experiment harness, not evidence that any operation improves recognition. Review CER/WER by sample and condition, along with failures and runtime, before recommending or enabling preprocessing. The small synthetic corpus supports only preliminary engineering observations, not production accuracy claims.
