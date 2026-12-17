@@ -68,7 +68,7 @@ legacy = DocumentIntelligence(backend=LegacyExtractorBackend())
 result = legacy.extract("document.pdf")
 ```
 
-Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. Windows runtime behavior, representative-format conversion quality, image-asset preservation, and CSnakes compatibility remain validation tasks; they are not claimed as complete.
+Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. CI now includes a dedicated real-Docling integration job that installs the Docling extra and converts a generated DOCX without mocking the converter. This is an initial integration gate, not proof of every format, Windows runtime behavior, image-asset preservation, or CSnakes compatibility.
 
 ## Design principles
 
