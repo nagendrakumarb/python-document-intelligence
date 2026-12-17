@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from docintel.errors import ExtractionError
-from docintel.models import ExtractedText, ExtractionResult, metadata_for
+from docintel.models import ContentBlock, ExtractedText, ExtractionResult, SourceLocation, metadata_for
 
 
 def _cell_value(value: Any) -> str | int | float | bool | None:
@@ -36,6 +36,8 @@ class ExcelExtractor:
             workbook = load_workbook(path, read_only=True, data_only=False)
             text_segments: list[ExtractedText] = []
             tables: list[dict[str, Any]] = []
+            blocks: list[ContentBlock] = []
+            sequence = 0
             try:
                 for worksheet in workbook.worksheets:
                     source_rows: list[list[str | int | float | bool | None]] = []
@@ -61,12 +63,13 @@ class ExcelExtractor:
                         for row in source_rows[:last_row]
                     ]
                     rendered_rows = [
-                        "\t".join("" if value is None else str(value) for value in row)
+                        "\\t".join("" if value is None else str(value) for value in row)
                         for row in rows
                     ]
+                    rendered_text = "\\n".join(rendered_rows)
                     text_segments.append(
                         ExtractedText(
-                            text="\n".join(rendered_rows),
+                            text=rendered_text,
                             sheet_name=worksheet.title,
                             source_region=source_region,
                         )
@@ -78,6 +81,20 @@ class ExcelExtractor:
                             "rows": rows,
                         }
                     )
+                    blocks.append(
+                        ContentBlock(
+                            block_id=f"sheet-{sequence + 1}",
+                            sequence=sequence,
+                            kind="table",
+                            source=SourceLocation(
+                                sheet_name=worksheet.title,
+                                source_region=source_region,
+                            ),
+                            text=rendered_text,
+                            attributes={"rows": rows},
+                        )
+                    )
+                    sequence += 1
             finally:
                 workbook.close()
         except Exception as exc:
@@ -90,5 +107,6 @@ class ExcelExtractor:
             content_type="spreadsheet",
             text=tuple(text_segments),
             tables=tuple(tables),
+            blocks=tuple(blocks),
             engine=self.name,
         )

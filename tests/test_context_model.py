@@ -83,12 +83,14 @@ def test_processing_plan_supports_explicit_review() -> None:
     assert plan.decisions[0].requires_human_review
 
 
-def test_manager_reports_when_extractors_do_not_yet_emit_blocks(tmp_path) -> None:
+def test_manager_uses_normalized_extractor_blocks(tmp_path) -> None:
     source = tmp_path / "notes.txt"
     source.write_text("A simple paragraph.", encoding="utf-8")
 
     analysis = DocumentIntelligenceManager().analyze(str(source))
 
     assert analysis.extraction.full_text == "A simple paragraph."
-    assert analysis.context.blocks == ()
-    assert any("normalization is a required next milestone" in warning for warning in analysis.processing_plan.warnings)
+    assert len(analysis.context.blocks) == 1
+    assert analysis.context.blocks[0].kind == "text"
+    assert analysis.processing_plan.decisions[0].actions == ("native_text",)
+    assert not any("normalization is a required next milestone" in warning for warning in analysis.processing_plan.warnings)

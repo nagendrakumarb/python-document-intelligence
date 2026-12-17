@@ -22,6 +22,9 @@ def test_extracts_pdf_text(tmp_path: Path) -> None:
     assert "PDF extraction works" in result.full_text
     assert result.text[0].page_number == 1
     assert result.engine == "pymupdf"
+    assert len(result.blocks) == 1
+    assert result.blocks[0].kind == "text"
+    assert result.blocks[0].source.page_number == 1
 
 
 def test_extracts_excel_sheets_and_values(tmp_path: Path) -> None:
@@ -42,6 +45,10 @@ def test_extracts_excel_sheets_and_values(tmp_path: Path) -> None:
     assert result.tables[0]["rows"][1] == ["What is 2 + 2?", 4]
     assert "What is 2 + 2?" in result.full_text
     assert result.text[0].source_region == "A1:B2"
+    assert len(result.blocks) == 1
+    assert result.blocks[0].kind == "table"
+    assert result.blocks[0].source.sheet_name == "Questions"
+    assert result.blocks[0].source.source_region == "A1:B2"
 
 
 def test_extracts_image_metadata_and_preserves_original_bytes(tmp_path: Path) -> None:
@@ -55,6 +62,10 @@ def test_extracts_image_metadata_and_preserves_original_bytes(tmp_path: Path) ->
     assert image["width"] == 12
     assert image["height"] == 8
     assert base64.b64decode(str(image["data_base64"])) == source.read_bytes()
+    assert len(result.blocks) == 1
+    assert result.blocks[0].kind == "image"
+    assert result.blocks[0].asset_id == image["asset_id"]
+    assert result.blocks[0].source.bounding_box == (0.0, 0.0, 12.0, 8.0)
 
 
 def test_registers_all_document_formats() -> None:

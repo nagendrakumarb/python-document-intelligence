@@ -21,20 +21,20 @@ The architecture therefore introduces:
 - Processing plans that distinguish native text, OCR, visual understanding, multimodal understanding, table analysis, and human review.
 - Conservative handling of uncertain content.
 
-The current routing policy is a deterministic foundation, not yet an AI vision system. Visual and multimodal model integration and extractor-to-block normalization are upcoming milestones.
+The routing policy is currently deterministic, not an AI vision system. It plans processing; it does not yet interpret image meaning.
 
 ## Implemented extraction
 
-- UTF-8 text and Markdown-like file extraction.
-- PDF page text extraction and embedded-image extraction using PyMuPDF.
-- Excel workbook and worksheet extraction using openpyxl.
-- Image metadata extraction and preservation of original image bytes using Pillow.
+- UTF-8 text and Markdown-like file extraction, represented as a source-traceable text block.
+- PDF page text and embedded images using PyMuPDF, represented as page-linked blocks. Image placement bounding boxes are recorded in PDF-point coordinates where available.
+- Excel workbook and worksheet extraction using openpyxl, represented as worksheet-level table blocks with cell rows and source ranges.
+- Image metadata and original bytes using Pillow, represented as image blocks with pixel-coordinate bounds.
 - Shared extraction result format with source path, page/sheet/region traceability.
 - CLI, optional REST API, and CSnakes-compatible Python entrypoints.
 - Context-preserving content-block, OCR-observation, processing-decision, and analysis-plan contracts.
 - Initial context-aware manager and tests.
 
-PDFs without selectable text return a warning; OCR is not yet integrated. Excel formulas are retained as formulas rather than recalculated. Image extraction preserves original bytes as Base64 in the result.
+PDFs without selectable text return a warning; OCR is not yet integrated. Excel formulas are retained as formulas rather than recalculated. Image extraction preserves original bytes as Base64 in the result. PDF block sequencing is deterministic, but page text is currently grouped as a page block rather than reconstructed into exact visual reading order.
 
 ## Install and test
 
@@ -46,11 +46,11 @@ pytest
 ruff check src tests
 ```
 
-Install optional interfaces with `pip install -e ".[api,dev]"`. OCR remains an optional extra and is not yet wired into the processing pipeline.
+Install optional interfaces with `pip install -e ".[api,dev]"`. OCR remains an optional future integration and is not yet wired into the processing pipeline.
 
 ## OCR and visual understanding
 
-EasyOCR remains a planned supported engine. PaddleOCR and Tesseract are alternatives to benchmark, not assumed replacements. OpenCV is used for image processing, not text recognition.
+EasyOCR remains the first OCR integration candidate and will be benchmarked. PaddleOCR and Tesseract are alternatives to compare, not assumed replacements. OpenCV is for image processing, not text recognition.
 
 OCR recognizes text. It does not, by itself, understand a puzzle or diagram. Visual and multimodal understanding must preserve the original visual context and be validated independently.
 
