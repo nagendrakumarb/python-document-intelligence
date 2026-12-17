@@ -1,40 +1,49 @@
 # Development roadmap
 
-## Foundation and architecture
+## Set 1 — Document structure and context preservation
 
-- [x] Establish package structure, shared result contracts, CLI, optional REST, and CSnakes facade.
-- [x] Add initial lightweight text, PDF, spreadsheet, and image extractors.
-- [x] Define source-traceable content blocks and context-preserving OCR observations.
-- [x] Add optional OCR and image-preprocessing experiments.
-- [x] Confirm the project boundary as a domain-independent Document Intelligence Layer.
-- [x] Research Docling as the general document-processing foundation.
-- [x] Add an isolated Docling adapter preserving the native DoclingDocument.
-- [x] Make Docling the default backend for the shared application service.
-- [x] Retain the original extractors only through an explicit legacy comparison backend.
-- [x] Carry the native document representation into DocumentContext.
+- [x] Establish shared contracts, backend coordination and native-document retention.
+- [x] Preserve reading order, hierarchy, tables/cells, image assets, typed relationships and available provenance.
+- [x] Validate known importer limitations without inventing missing metadata or relationships.
 
-## Validation and capability milestones
+## Set 2 — Complete document-format coverage
 
-- [x] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster images and image-only scanned PDFs in the dedicated Docling integration job.
-- [x] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
-- [ ] Verify picture-caption links on real formats where Docling supplies explicit references; DOCX currently preserves the caption as separate text but does not expose an explicit link in the tested fixture.
-- [x] Verify reading order and hierarchy against a real DOCX fixture in CI, including explicit parent-child reference resolution to normalized block IDs.
-- [ ] Complete provenance validation across supported formats; the real PDF fixture verifies page number, bounding box and coordinate origin. The tested DOCX pipeline currently emits no bounding boxes, so the adapter preserves missing geometry without synthesis.
-- [x] Normalize Docling table cell text, grid coordinates, spans and header/section flags while retaining the native table and Markdown view; unit-tested and verified against a real DOCX table in CI.
-- [x] Add typed normalized references for Docling parent, child, caption, reference and footnote relationships; verify adapter mapping with unit tests.
-- [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
-- [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
-- [ ] Integrate OpenCV only where benchmarks demonstrate a measurable preprocessing gap.
-- [x] Add a dedicated CI job that installs Docling and performs real document conversions without mocking the converter.
-- [x] Validate the real Docling integration job in CI for DOCX embedded images, structured table cells, reading order and hierarchy, PDF page-level provenance, Office formats, text formats, raster OCR and scanned-PDF OCR.\n- [x] Validate deterministic missing-file/directory errors and the declared common-extension capability list.
-- [x] Extend real-format coverage to PPTX, XLSX, HTML, Markdown, CSV, standalone raster-image OCR and image-only scanned-PDF OCR.
-- [ ] Add Windows and CSnakes CI gates.
-- [ ] Add document-level validation, confidence reporting and human-review hooks.
-- [ ] Retire legacy extractors only after output parity and migration checks.
-- [ ] Add packaging, release automation and user documentation.
+- [x] Real Docling integration coverage for PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster images and image-only scanned PDFs.
+- [x] Validate embedded DOCX image extraction, normalized table cells, reading order and hierarchy.
+- [x] Validate PDF page number, bounding box and coordinate origin.
+- [x] Validate invalid source paths and declared common-extension capability boundaries.
+- [x] Update README, architecture and roadmap with verified coverage and importer limitations.
+- [x] Pass standard tests, Ruff and the dedicated real-Docling integration CI job (latest verified run: GitHub Actions run 50092270319).
 
-Relationship normalization preserves explicit Docling reference IDs only; it does not infer semantic links. The real DOCX fixture confirms that the caption paragraph survives as a distinct text block, but Docling does not expose a picture-to-caption reference for that fixture. The adapter deliberately leaves the relationship unset rather than guessing from proximity or order.
+## Set 3 — OCR, image intelligence and accuracy
 
-The real PDF fixture verifies extracted text and source page provenance (page number, bounding box and coordinate origin). Real conversion fixtures also cover DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster OCR and image-only scanned-PDF OCR. The latest dedicated integration job and standard test/Ruff job passed. This closes the Set 2 format-coverage baseline; Windows/CSnakes and format-specific edge cases remain later validation work.
+### Existing baseline inventory
 
-Every milestone must distinguish mocked tests from real conversion evidence. The layer remains domain-neutral; domain-specific interpretation belongs in consuming applications.
+- [x] Inspect existing EasyOCR adapter, observation/confidence contract and visual-block attachment.
+- [x] Inspect optional OpenCV preprocessing operations and source-coordinate transform support.
+- [x] Confirm real Docling OCR integration for standalone raster images and image-only scanned PDFs.
+- [ ] Build a fixed, versioned benchmark corpus with ground-truth transcriptions and condition labels.
+- [ ] Add reproducible CER/WER scoring and per-sample benchmark output.
+- [ ] Establish Docling OCR and EasyOCR baselines on the same eligible corpus.
+- [ ] Measure preprocessing before/after results as controlled experiments.
+- [ ] Decide whether specialist engines or OpenCV recommendations are justified by evidence.
+- [ ] Validate mixed visual-plus-text context, multilingual text and difficult scans.
+- [ ] Add confidence interpretation and human-review signals without treating raw engine confidence as calibrated truth.
+
+## Set 4 — Windows and local .NET integration
+
+- [ ] Verify supported Python and Docling versions on Windows.
+- [ ] Validate installation, model caching and offline operation.
+- [ ] Validate in-process CSnakes integration and error propagation.
+- [ ] Confirm library, CLI and CSnakes adapters share the same core.
+
+## Set 5 — Production readiness and release
+
+- [ ] Add Windows/CSnakes CI gates and regression coverage.
+- [ ] Review packaging, dependency and model licensing/security.
+- [ ] Complete documentation, versioning and release automation.
+- [ ] Retire legacy extractors only after parity and migration checks.
+
+## Validation rules
+
+Every milestone must distinguish mocked tests from real engine conversion. Accuracy claims require a fixed corpus, ground truth, repeatable settings and recorded engine versions. Domain-specific interpretation belongs in consuming applications; this repository remains the general-purpose Document Intelligence Layer.
