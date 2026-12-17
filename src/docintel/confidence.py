@@ -3,6 +3,8 @@
 Engine confidence values are not assumed to be calibrated probabilities.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Literal
 
