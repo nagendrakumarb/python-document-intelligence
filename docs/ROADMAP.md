@@ -28,7 +28,8 @@
 - [x] Implement a controlled EasyOCR preprocessing experiment matrix (baseline, isolated operations and one combined variant); add per-sample scoring and run metadata.
 - [ ] Execute real OCR baselines and preprocessing experiments; review measured results and failures.
 - [ ] Decide whether specialist engines or OpenCV recommendations are justified by evidence.
-- [ ] Validate mixed visual-plus-text context, multilingual text and difficult scans.
+- [x] Add a real-Docling DOCX integration test proving OCR observations remain attached to their originating picture while surrounding prose and captions remain separate and ordered.
+- [ ] Validate real OCR on mixed visual-plus-text material, multilingual scripts and difficult scans.
 - [ ] Add confidence interpretation and human-review signals without treating raw engine confidence as calibrated truth.
 
 ## Set 4 — Windows and local .NET integration
