@@ -68,7 +68,7 @@ legacy = DocumentIntelligence(backend=LegacyExtractorBackend())
 result = legacy.extract("document.pdf")
 ```
 
-Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. CI includes a dedicated real-Docling integration job that converts generated DOCX and PDF fixtures without mocking the converter. This is an initial integration gate, not proof of every format, Windows runtime behavior, or CSnakes compatibility.
+Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. The real-Docling CI integration job currently validates PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster-image OCR and image-only scanned-PDF OCR. These are fixture-based integration checks, not a claim that every feature of every format is normalized identically. Format pipelines expose different metadata: for example, the tested DOCX pipeline emits no page geometry, and its caption text is not explicitly linked to the picture. The backend preserves native Docling output and does not synthesize missing relationships or provenance.
 
 ## Design principles
 
