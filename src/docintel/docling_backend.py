@@ -53,11 +53,16 @@ class DoclingBackend:
             from docling.datamodel.base_models import InputFormat
             from docling.datamodel.pipeline_options import (
                 EasyOcrOptions,
+                PaginatedPipelineOptions,
                 PdfPipelineOptions,
                 RapidOcrOptions,
                 TesseractCliOcrOptions,
             )
-            from docling.document_converter import DocumentConverter, PdfFormatOption
+            from docling.document_converter import (
+                DocumentConverter,
+                PdfFormatOption,
+                WordFormatOption,
+            )
         except ImportError as exc:
             raise ImportError(
                 "The default document backend requires Docling. Install it with "
@@ -87,7 +92,12 @@ class DoclingBackend:
 
         self._converter = DocumentConverter(
             format_options={
-                InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options)
+                InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
+                InputFormat.DOCX: WordFormatOption(
+                    pipeline_options=PaginatedPipelineOptions(
+                        generate_picture_images=self.options.generate_picture_images
+                    )
+                ),
             }
         )
         return self._converter
@@ -123,7 +133,7 @@ class DoclingBackend:
         images: list[dict[str, Any]] = []
         image_asset_ids: dict[str, str] = {}
 
-        for sequence, pair in enumerate(document.iterate_items()):
+        for sequence, pair in enumerate(document.iterate_items(traverse_pictures=True)):
             item, level = pair
             label_value = getattr(getattr(item, "label", None), "value", None)
             label = str(label_value or getattr(item, "label", "unknown")).lower()
