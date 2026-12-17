@@ -19,3 +19,15 @@ jobs:
       - run: python -m pip install -e ".[dev,pdf,excel,images]"
       - run: pytest
       - run: ruff check src tests
+
+  docling-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev,docling]"
+      - run: pytest tests/test_docling_integration.py
