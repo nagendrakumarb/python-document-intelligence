@@ -9,6 +9,7 @@ from io import BytesIO
 from pathlib import Path
 
 import fitz
+import pytest
 from docx import Document
 from docx.shared import Inches
 
@@ -135,6 +136,31 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     assert all(
         not block.caption_block_ids for block in picture_blocks
     ), "The adapter must not infer a caption relationship from proximity"
+
+
+@pytest.mark.parametrize(
+    ("suffix", "sample", "expected"),
+    [
+        (".html", "<html><body><h1>HTML integration heading</h1><p>HTML body sample.</p></body></html>", "HTML body sample."),
+        (".md", "# Markdown integration heading\\n\\nMarkdown body sample.", "Markdown body sample."),
+        (".csv", "Item,Quantity\\nPencils,12\\n", "Pencils"),
+    ],
+)
+def test_real_docling_converts_additional_text_formats(
+    tmp_path: Path, suffix: str, sample: str, expected: str
+):
+    source = tmp_path / f"format-sample{suffix}"
+    source.write_text(sample, encoding="utf-8")
+
+    result = DoclingBackend().extract(source)
+
+    assert result.engine == "docling"
+    assert result.native_document is not None
+    assert result.native_document.get("schema_name") == "DoclingDocument"
+    assert result.blocks
+    assert expected in result.full_text or any(
+        block.text and expected in block.text for block in result.blocks
+    )
 
 
 def test_real_docling_pdf_preserves_page_and_coordinate_provenance(tmp_path: Path):
