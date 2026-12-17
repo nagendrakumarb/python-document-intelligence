@@ -88,7 +88,7 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 - The legacy extractor registry remains as an explicit comparison backend.
 - Native Docling data is carried into the document context.
 - Normalized table results retain per-cell text, grid positions, spans and header flags alongside Markdown and the complete native representation; a real DOCX table verifies cell text, header flags and row coordinates in CI.
-- A real DOCX fixture verifies embedded picture extraction and the asset link, plus structured table-cell extraction. Caption text is preserved, but explicit picture-caption association is not exposed by that fixture. Reading-order and hierarchy assertions are verified in CI.
+- A real DOCX fixture verifies embedded picture extraction and its asset link, structured table-cell extraction, reading order, and hierarchy. Parent-child references are checked against the normalized block IDs in the real integration test. Caption text is preserved, but explicit picture-caption association is not exposed by that fixture. The tested DOCX pipeline does not emit page geometry; this absence is preserved. PDF page geometry is verified separately.
 - A real PDF fixture verifies extracted text, page number, bounding box and coordinate origin through the actual Docling conversion integration job; both standard and Docling integration CI jobs passed.
 - Broader real-format coverage and Windows/CSnakes validation remain in progress.
 
