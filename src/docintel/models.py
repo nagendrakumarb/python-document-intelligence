@@ -1,6 +1,6 @@
 """Stable, serializable data contracts shared by every adapter."""
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
