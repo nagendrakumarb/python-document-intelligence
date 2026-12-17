@@ -15,7 +15,7 @@
 
 ## Validation and capability milestones
 
-- [ ] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV and image samples.
+- [x] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster images and image-only scanned PDFs in the dedicated Docling integration job.
 - [x] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
 - [ ] Verify picture-caption links on real formats where Docling supplies explicit references; DOCX currently preserves the caption as separate text but does not expose an explicit link in the tested fixture.
 - [x] Verify reading order and hierarchy against a real DOCX fixture in CI, including explicit parent-child reference resolution to normalized block IDs.
@@ -26,8 +26,8 @@
 - [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
 - [ ] Integrate OpenCV only where benchmarks demonstrate a measurable preprocessing gap.
 - [x] Add a dedicated CI job that installs Docling and performs real document conversions without mocking the converter.
-- [x] Validate the real Docling integration job in CI for DOCX embedded images, structured table cells, reading order and hierarchy, plus PDF page-level provenance.
-- [ ] Extend real-format coverage to PPTX, XLSX, HTML, Markdown, CSV and additional image/scanned-document samples.
+- [x] Validate the real Docling integration job in CI for DOCX embedded images, structured table cells, reading order and hierarchy, PDF page-level provenance, Office formats, text formats, raster OCR and scanned-PDF OCR.\n- [x] Validate deterministic missing-file/directory errors and the declared common-extension capability list.
+- [x] Extend real-format coverage to PPTX, XLSX, HTML, Markdown, CSV, standalone raster-image OCR and image-only scanned-PDF OCR.
 - [ ] Add Windows and CSnakes CI gates.
 - [ ] Add document-level validation, confidence reporting and human-review hooks.
 - [ ] Retire legacy extractors only after output parity and migration checks.
@@ -35,6 +35,6 @@
 
 Relationship normalization preserves explicit Docling reference IDs only; it does not infer semantic links. The real DOCX fixture confirms that the caption paragraph survives as a distinct text block, but Docling does not expose a picture-to-caption reference for that fixture. The adapter deliberately leaves the relationship unset rather than guessing from proximity or order.
 
-The real PDF fixture verifies extracted text and source page provenance (page number, bounding box and coordinate origin). The dedicated integration job and standard test job both passed on the current main branch.
+The real PDF fixture verifies extracted text and source page provenance (page number, bounding box and coordinate origin). Real conversion fixtures also cover DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster OCR and image-only scanned-PDF OCR. The latest dedicated integration job and standard test/Ruff job passed. This closes the Set 2 format-coverage baseline; Windows/CSnakes and format-specific edge cases remain later validation work.
 
 Every milestone must distinguish mocked tests from real conversion evidence. The layer remains domain-neutral; domain-specific interpretation belongs in consuming applications.
