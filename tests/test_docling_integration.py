@@ -273,3 +273,53 @@ def test_docling_reports_invalid_source_paths_before_conversion(tmp_path: Path, 
 
     with pytest.raises(expected_error):
         DoclingBackend().extract(source)
+
+
+def test_mixed_visual_and_text_context_keeps_ocr_inside_its_picture_block(
+    tmp_path: Path,
+):
+    """OCR text stays attached to its visual; surrounding prose/caption stay ordered."""
+    from docintel.models import TextObservation
+    from docintel.ocr import OCRManager
+
+    source = tmp_path / "mixed-context.docx"
+    _create_docx_with_picture(source)
+    result = DoclingBackend().extract(source)
+
+    picture_block = next(
+        block for block in result.blocks
+        if block.kind == "image" and block.asset_id
+    )
+    caption_block = next(
+        block for block in result.blocks
+        if block.text and "Figure 1: Embedded pixel image." in block.text
+    )
+    surrounding_text = [
+        block for block in result.blocks
+        if block.text and (
+            "Real Docling integration content." in block.text
+            or "Figure 1: Embedded pixel image." in block.text
+        )
+    ]
+
+    observation = TextObservation(
+        text="DIAGRAM LABEL",
+        engine="fixture",
+        confidence=1.0,
+        bounding_box=(1.0, 2.0, 20.0, 12.0),
+    )
+    enriched = OCRManager().attach_observations(picture_block, (observation,))
+
+    assert enriched.text_observations == (observation,)
+    assert enriched.asset_id == picture_block.asset_id
+    assert enriched.source == picture_block.source
+    assert enriched.sequence == picture_block.sequence
+    assert enriched.kind == "image"
+    assert enriched.text is None
+    assert caption_block.block_id != enriched.block_id
+    assert caption_block.text_observations == ()
+    assert surrounding_text
+    assert [block.sequence for block in surrounding_text] == sorted(
+        block.sequence for block in surrounding_text
+    )
+    assert picture_block.text_observations == ()
