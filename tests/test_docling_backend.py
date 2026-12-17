@@ -26,7 +26,7 @@ class FakeDocument:
             self_ref="#/texts/0",
             prov=[SimpleNamespace(
                 page_no=1,
-                bbox=SimpleNamespace(l=10, t=20, r=100, b=40),
+                bbox=SimpleNamespace(l=10, t=20, r=100, b=40, coord_origin=SimpleNamespace(value="BOTTOMLEFT")),
             )],
         )
         self.table_item = SimpleNamespace(
@@ -64,6 +64,7 @@ def test_docling_adapter_preserves_native_document_and_provenance(tmp_path: Path
     assert result.text[0].text == "A heading"
     assert result.blocks[0].source.page_number == 1
     assert result.blocks[0].source.bounding_box == (10.0, 20.0, 100.0, 40.0)
+    assert result.blocks[0].source.coordinate_origin == "BOTTOMLEFT"
     assert result.blocks[1].kind == "table"
     assert result.tables[0]["markdown"] == "| A | B |"
     assert result.images[0]["id"] == "#/pictures/0"
