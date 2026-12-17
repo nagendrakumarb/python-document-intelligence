@@ -32,6 +32,8 @@ def _create_docx_with_picture(path: Path) -> None:
     document = Document()
     document.add_heading("Integration sample", level=1)
     document.add_paragraph("Real Docling integration content.")
+    document.add_heading("Nested section", level=2)
+    document.add_paragraph("Nested section content.")
     document.add_picture(BytesIO(_png_pixel()), width=Inches(0.25))
     document.add_paragraph("Figure 1: Embedded pixel image.", style="Caption")
     table = document.add_table(rows=2, cols=2)
@@ -56,6 +58,36 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     assert any(
         block.text and "Real Docling integration content." in block.text
         for block in result.blocks
+    )
+    assert any(block.text and "Nested section" in block.text for block in result.blocks)
+    assert any(
+        block.text and "Nested section content." in block.text
+        for block in result.blocks
+    )
+
+    # The normalized sequence must preserve the order emitted by Docling.
+    assert [block.sequence for block in result.blocks] == list(range(len(result.blocks)))
+    text_positions = {
+        marker: next(
+            index for index, block in enumerate(result.blocks)
+            if block.text and marker in block.text
+        )
+        for marker in (
+            "Integration sample",
+            "Real Docling integration content.",
+            "Nested section",
+            "Nested section content.",
+            "Figure 1: Embedded pixel image.",
+        )
+    }
+    assert list(text_positions.values()) == sorted(text_positions.values())
+    assert all("hierarchy_level" in block.attributes for block in result.blocks)
+
+    # Preserve coordinate provenance as supplied; never synthesize an origin.
+    assert all(
+        block.source.coordinate_origin is not None
+        for block in result.blocks
+        if block.source.bounding_box is not None
     )
     assert result.images, "Docling should identify the embedded DOCX picture"
     picture_assets = [asset for asset in result.images if asset.get("data_base64")]
