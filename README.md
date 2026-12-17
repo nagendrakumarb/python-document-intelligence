@@ -1,70 +1,81 @@
 # Python Document Intelligence
 
-A modular Python platform for extracting, preserving, understanding, and structuring information from documents.
+A reusable, domain-independent **Document Intelligence Layer** for local applications. It sits above document parsers and OCR/vision engines, and below applications that need to interpret documents for a particular domain.
 
-## One core, multiple access surfaces
+## Architecture
+
+```text
+Domain-specific applications
+            |
+   Document Intelligence Layer
+            |
+     Docling / other engines
+            |
+ OCR / layout / tables / vision
+            |
+       Source documents
+```
+
+The project reuses mature document-processing technology instead of rebuilding generic parsers. Its responsibility is to coordinate those capabilities, preserve structure and provenance, and provide a stable interface to applications.
+
+## Access surfaces
 
 - **Python library** — reusable functionality for Python applications.
 - **CLI** — independent terminal interface.
 - **REST API** — optional independent HTTP interface.
-- **CSnakes** — direct in-process Python integration for the local .NET Creator.
+- **CSnakes** — direct in-process Python integration for local .NET applications.
 
-The Creator calls the Python core through CSnakes. It does not require an HTTP server. Every adapter delegates to the same core.
+The .NET Creator can call the Python core through CSnakes. It does not require an HTTP server or cloud hosting.
 
-## Preserve context before interpreting
+## Docling foundation (migration in progress)
 
-A puzzle, chart, labelled diagram, or illustrated instruction may depend on relationships between words, shapes, positions, and visual elements. OCR text observations therefore remain attached to their original image or visual content block.
+The optional Docling adapter uses the current Docling v2 `DocumentConverter` and retains the complete `DoclingDocument.export_to_dict()` result alongside normalized blocks. This avoids discarding native hierarchy, tables, layout, and provenance.
 
-## Implemented extraction and processing
-
-- UTF-8 text and Markdown-like file extraction into source-traceable blocks.
-- PDF page text and embedded images using PyMuPDF, with page and image placement metadata.
-- Excel workbook and worksheet extraction using openpyxl, with rows and source ranges.
-- Image metadata and original bytes using Pillow.
-- Shared extraction contracts, CLI, optional REST API, and CSnakes-compatible entrypoints.
-- Context-preserving content blocks and conservative processing plans.
-- Pluggable OCR engine contract and an EasyOCR adapter.
-- OCR observations retain engine identity, confidence, and image-pixel bounding boxes and can be attached to their source visual block.
-- Optional OpenCV preprocessing: explicit rotation, automatic deskew, median denoising, CLAHE contrast enhancement, maximum-dimension resizing, and adaptive thresholding.
-- Affine coordinate transformation metadata maps processed-image OCR boxes back to original image pixels.
-
-The contextual routing policy is deterministic, not an AI vision system. OCR recognizes text; it does not independently interpret diagrams or solve puzzles. PDF page text is currently grouped by page rather than reconstructed into exact visual reading order.
-
-## OCR and image preprocessing
-
-Install only the optional capabilities you need:
+Install the adapter:
 
 ```bash
-python -m pip install -e ".[ocr]"
-python -m pip install -e ".[opencv]"
+python -m pip install -e ".[docling]"
 ```
 
-Example preprocessing:
+Install Docling with its EasyOCR integration:
+
+```bash
+python -m pip install -e ".[docling-easyocr]"
+```
+
+Example:
 
 ```python
-from docintel.image_preprocessing import ImagePreprocessor, PreprocessingOptions
+from docintel.docling_backend import DoclingBackend, DoclingOptions
 
-prepared = ImagePreprocessor().process(
-    "scan.png",
-    PreprocessingOptions(
-        auto_deskew=True,
-        denoise=True,
-        enhance_contrast=True,
-        max_dimension=2400,
-        threshold=False,
-    ),
+backend = DoclingBackend(
+    DoclingOptions(ocr_engine="easyocr", languages=("en",))
 )
-print(prepared.original_size, prepared.processed_size)
-print(prepared.coordinate_transform.map_bounding_box((20, 30, 180, 70)))
+result = backend.extract("document.pdf")
+print(result.full_text)
+print(result.native_document)  # complete DoclingDocument dictionary
 ```
 
-The preprocessor never overwrites the source image. Its returned image is in memory; the affine transform records rotation, deskew, and resizing so OCR coordinates can be mapped back to the original image. Contrast, denoising, and thresholding do not change pixel geometry.
+The first conversion may download model artifacts. Models can be pre-cached for local/offline use. The adapter is optional while we validate Windows compatibility, representative document formats, model/runtime requirements, and extraction quality. It is not yet the default backend.
 
-EasyOCR is lazily loaded and remains optional. PaddleOCR and Tesseract are not integrated yet; the common OCR engine contract allows them to be added and benchmarked later.
+## Existing capabilities
+
+The legacy lightweight extraction path currently supports text, PDF, Excel, and common image formats. It remains during the Docling migration so we can compare outputs before removing duplicate implementations.
+
+## Design principles
+
+- Domain-neutral document understanding.
+- Reuse mature libraries; do not duplicate their mature capabilities.
+- Preserve original content, hierarchy, reading order, coordinates, and provenance.
+- Keep heavy engines optional and lazily loaded.
+- Never silently invent extracted content or associations.
+- Report uncertainty and support human review.
+- Support local execution; cloud hosting is not required.
+- Make accuracy claims only from benchmark results.
 
 ## Install and test
 
-Requires Python 3.11+.
+Requires Python 3.11+ for the current package configuration.
 
 ```bash
 python -m pip install -e ".[dev,pdf,excel,images]"
@@ -72,21 +83,7 @@ pytest
 ruff check src tests
 ```
 
-Install optional interfaces with `python -m pip install -e ".[api,dev]"`. OCR and OpenCV are installed separately with their extras above.
-
-## Design principles
-
-- Preserve original files and assets.
-- Preserve source order, coordinates, and relationships.
-- Keep heavy engines optional and lazily loaded.
-- Never silently invent extracted content or associations.
-- Send uncertain results for human review.
-- Support local execution; no cloud hosting is required.
-- Accuracy claims must be supported by benchmark results.
-
-## Roadmap
-
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 

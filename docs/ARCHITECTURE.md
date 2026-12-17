@@ -1,37 +1,54 @@
 # Architecture
 
+## Product boundary
+
+This repository implements a reusable, domain-independent Document Intelligence Layer. It sits above document-format parsers and OCR/vision engines, and below applications that apply domain-specific meaning.
+
+Examples of downstream consumers include examination, legal, financial, research, business, and records-management applications. Domain-specific concepts and workflows do not belong in this repository.
+
+## Processing stack
+
+```text
+Domain-specific applications
+            |
+   Document Intelligence Layer
+            |
+  Native document model + stable facade
+            |
+ Docling and other mature integrations
+            |
+ OCR / layout / table / vision engines
+            |
+       Source documents
+```
+
 ## Boundary rule
 
-The Python core owns document processing. CLI, REST, and CSnakes modules are adapters only. The local .NET Creator calls Python through CSnakes and does not need the REST API.
+The Python core owns document conversion, structure preservation, and normalized access. CLI, optional REST, and CSnakes modules are adapters only. A local .NET application can call Python in-process through CSnakes; no HTTP server is required.
 
-## Preserve context before interpreting
+## Reuse before reinvention
 
-A puzzle, chart, labelled diagram, or illustrated instruction may only be understood by considering words, shapes, positions, and visual relationships. Preserve original assets and source coordinates; keep OCR observations attached to their originating visual blocks.
+Docling is the primary candidate for general document conversion because it already provides multi-format parsing, layout analysis, reading order, table structure, OCR integration, provenance, and a structured DoclingDocument representation. Our layer should preserve and expose that native representation rather than rebuilding equivalent parsers or flattening it prematurely.
 
-## Manager responsibilities
+The Docling integration is optional during migration so existing users and lightweight CI environments are not forced to install its large model/runtime dependencies. The adapter is isolated and testable without downloading models. The next migration step is to make Docling the default backend after representative-format parity and Windows runtime checks.
 
-- **Document Intelligence Manager:** coordinates extraction and processing plans.
-- **Source/Extraction layer:** identifies formats and invokes native extractors.
-- **Normalization layer:** creates ordered, source-traceable content blocks.
-- **Contextual Processing Manager:** proposes text, OCR, visual, table, or multimodal routes.
-- **OCR Manager:** routes recognition to interchangeable engines and attaches observations to source blocks.
-- **Image Preprocessing Manager:** prepares OCR input while tracking geometric coordinate changes.
-- **Image Intelligence Manager:** analyzes visual content while preserving assets and coordinates.
-- **Content/Question Intelligence:** identifies questions, options, answers, explanations, and relationships.
-- **Validation Manager:** reports confidence, omissions, conflicts, and human-review needs.
+## Domain-neutral responsibilities
 
-## OCR engine contract
+- Identify and convert supported document formats.
+- Preserve native structure, hierarchy, reading order, tables, images, and provenance.
+- Provide OCR through interchangeable engines supported by the underlying processor.
+- Preserve original assets and coordinate systems.
+- Expose a stable, serializable application-facing contract while retaining the native model.
+- Report conversion errors, warnings, uncertainty, and source traceability.
+- Allow optional image preprocessing or vision integrations only where benchmarks show a real gap.
 
-The OCREngine protocol defines a common recognize(source_path) contract. EasyOCREngine is the first adapter and loads EasyOCR only when recognition is requested. It returns text, confidence, engine identity, and image-pixel bounding boxes. OCRManager attaches observations to image, visual, or composite blocks without replacing their original asset or provenance.
+## Integration contracts
 
-## Image preprocessing
+- **DoclingBackend:** optional adapter over Docling's DocumentConverter and DoclingDocument.
+- **DocumentIntelligence:** shared application service used by all access adapters.
+- **CSnakes:** direct in-process entrypoints; no HTTP dependency.
+- **CLI / REST:** optional access surfaces over the same service.
 
-ImagePreprocessor is an optional OpenCV adapter. It supports explicit rotation, automatic deskew, median denoising, CLAHE contrast enhancement, resizing to a maximum dimension, and adaptive thresholding. It returns processed pixels in memory and never overwrites the source.
+## Accuracy and integrity
 
-CoordinateTransform stores a 2D affine mapping from original image pixels to processed pixels. Rotation, deskew, and resizing are composed in operation order. OCR bounding boxes detected on the processed image can be mapped back to source coordinates. Photometric operations (denoising, contrast, thresholding) do not alter geometry.
-
-OpenCV is an optional dependency installed through the `opencv` extra. The base package and standard CI do not install it. EasyOCR, PaddleOCR, and Tesseract remain separately managed OCR engines; preprocessing is not itself OCR.
-
-## Extraction integrity
-
-OCR output is an observation, not a replacement for the source image. OCR alone does not understand diagrams or solve puzzles. Semantic associations require evidence, confidence, and review when uncertain.
+Extraction output is evidence, not guaranteed truth. Keep source locations and original content available. Do not silently invent text, associations, or document meaning. Accuracy claims require representative benchmarks and human-review paths for uncertain output.

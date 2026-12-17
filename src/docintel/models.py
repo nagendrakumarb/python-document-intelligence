@@ -76,6 +76,7 @@ class DocumentContext:
 
     metadata: DocumentMetadata
     blocks: tuple[ContentBlock, ...] = ()
+    native_document: dict[str, Any] | None = None
     warnings: tuple[str, ...] = ()
 
 

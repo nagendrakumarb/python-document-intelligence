@@ -1,32 +1,29 @@
-# Context-preserving content model
+# Document content model
 
-## Why this exists
+## Purpose
 
-A document is not always a bag of independent text and image files. A puzzle, graph, labelled scientific diagram, or illustrated instruction can only be understood by considering words, shapes, positions, and visual relationships together.
+The content model is domain-independent. It represents what a document contains and where that content came from, without deciding what it means to a particular industry or application.
 
-The content model preserves context before any recognition or interpretation step.
+## Native representation first
+
+When Docling is used, retain its complete `DoclingDocument` export. It carries the structured document representation, including hierarchy, element labels, reading order, tables, page provenance, and layout information. The package's normalized blocks are an application-friendly index, not a replacement for the native representation.
 
 ## Normalized blocks
 
-Every built-in extractor now emits initial normalized blocks:
+The stable facade exposes ordered blocks with:
 
-- Plain text produces a text block for the complete source.
-- PDF produces page-linked native-text blocks and image blocks. Image records and blocks share stable asset identifiers; image placement boxes are recorded in PDF points where PyMuPDF exposes them.
-- Excel produces one table block per populated worksheet, retaining the cell matrix and worksheet source range.
-- Image files produce an image block with original pixel dimensions and a pixel-coordinate bounding box.
+- a stable block identifier and sequence;
+- a general kind such as text, image, table, visual, composite, or unknown;
+- source page and bounding-box provenance when available;
+- extracted text where appropriate;
+- engine-specific metadata needed to trace an item to its native representation.
 
-Each block has a stable identifier and sequence number, a kind, source location, and optional text and/or original asset identifier. OCR text observations can be attached later to the visual block where they were found; they must not automatically become unrelated paragraphs.
+OCR observations must remain linked to their originating visual block when that relationship is available. They must not automatically become unrelated paragraphs.
 
-## Ordering and limitations
+## Coordinates and ordering
 
-Sequence numbers provide deterministic extraction order, not a guarantee of exact visual reading order. In PDFs, page text is currently grouped into a page-level block and embedded images follow it. Reconstructing mixed text/image reading order requires a layout-aware pass. PDF image bounding boxes can be absent for unusual or reused image resources; the original image is still preserved.
+Coordinate values must retain their coordinate-space label. Do not assume PDF points, normalized page coordinates, and image pixels are interchangeable. Sequence numbers provide deterministic traversal order; native layout and hierarchy remain authoritative when available.
 
-## Processing plans
+## Compatibility
 
-The manager proposes native text extraction, OCR, visual understanding, multimodal understanding, table structure analysis, preserve-only handling, or human review. Each decision records its rationale, optional confidence, and whether review is required.
-
-The current routing policy is deterministic and conservative. It is not a substitute for a vision-language model. Model-assisted routing will be added only with benchmark tests and review controls.
-
-## Important limitation
-
-The content blocks are a source-traceable normalization foundation; they do not themselves provide visual reasoning. OCR and vision/multimodal models must be integrated and evaluated in later milestones. No engine is assumed to be 100% accurate.
+The normalized contract is intentionally compact and stable. Native engine output is retained separately so new engine capabilities can be exposed without continuously redesigning the shared contract.

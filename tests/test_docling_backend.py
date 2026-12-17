@@ -1,0 +1,61 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+from docintel.docling_backend import DoclingBackend, DoclingOptions
+
+
+class FakeConverter:
+    def __init__(self, document):
+        self.document = document
+
+    def convert(self, _path):
+        return SimpleNamespace(document=self.document, errors=[])
+
+
+class FakeDocument:
+    def __init__(self):
+        self.text_item = SimpleNamespace(
+            label=SimpleNamespace(value="text"),
+            text="A heading",
+            self_ref="#/texts/0",
+            prov=[SimpleNamespace(
+                page_no=1,
+                bbox=SimpleNamespace(l=10, t=20, r=100, b=40),
+            )],
+        )
+        self.table_item = SimpleNamespace(
+            label=SimpleNamespace(value="table"),
+            self_ref="#/tables/0",
+            prov=[],
+            export_to_markdown=lambda _doc: "| A | B |",
+        )
+
+    def export_to_dict(self):
+        return {"schema_name": "DoclingDocument", "body": {"children": []}}
+
+    def iterate_items(self):
+        yield self.text_item, 0
+        yield self.table_item, 1
+
+
+def test_docling_adapter_preserves_native_document_and_provenance(tmp_path: Path):
+    source = tmp_path / "sample.pdf"
+    source.write_bytes(b"sample")
+    document = FakeDocument()
+    backend = DoclingBackend(converter=FakeConverter(document))
+
+    result = backend.extract(source)
+
+    assert result.engine == "docling"
+    assert result.native_document["schema_name"] == "DoclingDocument"
+    assert result.text[0].text == "A heading"
+    assert result.blocks[0].source.page_number == 1
+    assert result.blocks[0].source.bounding_box == (10.0, 20.0, 100.0, 40.0)
+    assert result.blocks[1].kind == "table"
+    assert result.tables[0]["markdown"] == "| A | B |"
+
+
+def test_docling_options_are_domain_neutral():
+    options = DoclingOptions(ocr_engine="easyocr", languages=("en", "fr"))
+    assert options.ocr_engine == "easyocr"
+    assert options.languages == ("en", "fr")
