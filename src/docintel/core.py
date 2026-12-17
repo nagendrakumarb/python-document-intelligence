@@ -4,6 +4,9 @@ from pathlib import Path
 
 from docintel.errors import UnsupportedFormatError
 from docintel.extractors.base import ExtractorRegistry
+from docintel.extractors.excel import ExcelExtractor
+from docintel.extractors.image import ImageExtractor
+from docintel.extractors.pdf import PdfExtractor
 from docintel.extractors.text import PlainTextExtractor
 from docintel.models import ExtractionResult
 
@@ -12,9 +15,15 @@ class DocumentIntelligence:
     """Coordinate extractors while keeping adapters independent of engines."""
 
     def __init__(self, registry: ExtractorRegistry | None = None) -> None:
-        self.registry = registry or ExtractorRegistry()
+        self.registry = registry if registry is not None else ExtractorRegistry()
         if registry is None:
-            self.registry.register(PlainTextExtractor())
+            for extractor in (
+                PlainTextExtractor(),
+                PdfExtractor(),
+                ExcelExtractor(),
+                ImageExtractor(),
+            ):
+                self.registry.register(extractor)
 
     @property
     def supported_extensions(self) -> tuple[str, ...]:
