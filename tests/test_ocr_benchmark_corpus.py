@@ -1,11 +1,17 @@
+import importlib.util
 import json
 from pathlib import Path
 
 from PIL import Image
 
-from benchmarks.ocr.generate_corpus import generate
-
 ROOT = Path(__file__).resolve().parents[1]
+GENERATOR_PATH = ROOT / "benchmarks/ocr/generate_corpus.py"
+SPEC = importlib.util.spec_from_file_location("docintel_ocr_corpus_generator", GENERATOR_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise ImportError(f"Cannot load OCR corpus generator from {GENERATOR_PATH}")
+GENERATOR = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(GENERATOR)
+generate = GENERATOR.generate
 
 
 def test_ocr_benchmark_manifest_has_unique_samples_and_ground_truth():
