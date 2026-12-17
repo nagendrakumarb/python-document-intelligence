@@ -18,7 +18,7 @@
 - [ ] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV and image samples.
 - [x] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
 - [ ] Verify picture-caption links on real formats where Docling supplies explicit references; DOCX currently preserves the caption as separate text but does not expose an explicit link in the tested fixture.
-- [x] Verify reading order and hierarchy against a real DOCX fixture in CI.
+- [x] Verify reading order and hierarchy against a real DOCX fixture in CI, including explicit parent-child reference resolution to normalized block IDs.
 - [ ] Complete provenance validation across supported formats; the real PDF fixture verifies page number, bounding box and coordinate origin. The tested DOCX pipeline currently emits no bounding boxes, so the adapter preserves missing geometry without synthesis.
 - [x] Normalize Docling table cell text, grid coordinates, spans and header/section flags while retaining the native table and Markdown view; unit-tested and verified against a real DOCX table in CI.
 - [x] Add typed normalized references for Docling parent, child, caption, reference and footnote relationships; verify adapter mapping with unit tests.
