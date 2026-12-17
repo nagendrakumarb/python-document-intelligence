@@ -34,7 +34,7 @@ Docling is the default conversion backend. It supplies broad format support and 
 
 The original lightweight extractors are retained behind `LegacyExtractorBackend` solely for compatibility comparisons during migration. They are no longer selected implicitly.
 
-Custom PDF OCR/table options are currently configured for the PDF pipeline only. Other formats use Docling's format defaults. This distinction must remain explicit until format-specific needs are established and tested.
+Custom OCR/table pipeline options are currently configured for the PDF pipeline only; other formats use Docling's format defaults. Real integration fixtures currently validate PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster images and image-only scanned PDFs. This is tested format coverage, not a guarantee of identical feature support across importers. The advertised extension list is a common-format declaration; actual conversion remains dependent on the installed Docling version and its optional dependencies. Invalid source paths are rejected before converter invocation.
 
 Picture pixels are extracted through Docling's documented `PictureItem.get_image(document)` API when available and serialized as PNG data in the normalized image asset collection. The corresponding content block receives the same stable Docling item reference as `asset_id`. PDF picture rendering is enabled by the backend option `generate_picture_images`; the complete native Docling export remains authoritative. A detected picture may still have no rendered pixels, in which case its identity and native metadata are retained without fabricating an asset.
 
@@ -54,4 +54,4 @@ Normalized blocks are a convenient view, not a replacement for the native docume
 
 ## Validation boundary
 
-A mocked converter test proves adapter mapping only. It does not prove real Docling conversion. Real-format integration tests, Windows runtime checks, model-cache/offline checks, and CSnakes integration tests are separate release gates.
+A mocked converter test proves adapter mapping only. It does not prove real Docling conversion. Real-format fixtures and the standard test/Ruff plus Docling integration CI jobs have passed for the formats listed above. Format-specific metadata remains conditional on what the native importer supplies; unsupported or absent metadata must not be fabricated. Windows runtime checks, model-cache/offline checks, and CSnakes integration tests remain separate release gates.
