@@ -1,3 +1,4 @@
+from docintel.core import DocumentIntelligence, LegacyExtractorBackend
 from docintel.manager import ContextualProcessingManager, DocumentIntelligenceManager
 from docintel.models import (
     ContentBlock,
@@ -87,7 +88,9 @@ def test_manager_uses_normalized_extractor_blocks(tmp_path) -> None:
     source = tmp_path / "notes.txt"
     source.write_text("A simple paragraph.", encoding="utf-8")
 
-    analysis = DocumentIntelligenceManager().analyze(str(source))
+    # This test targets the lightweight legacy extractor mapping, not Docling integration.
+    service = DocumentIntelligence(backend=LegacyExtractorBackend())
+    analysis = DocumentIntelligenceManager(extraction_service=service).analyze(str(source))
 
     assert analysis.extraction.full_text == "A simple paragraph."
     assert len(analysis.context.blocks) == 1
