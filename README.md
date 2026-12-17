@@ -29,7 +29,7 @@ The project reuses mature document-processing technology rather than rebuilding 
 - **REST API** — optional independent HTTP interface.
 - **CSnakes** — direct in-process Python integration for local .NET applications.
 
-The .NET Creator calls the same Python core through CSnakes. It does not require an HTTP server or cloud hosting.
+A .NET application can call the same Python core in-process through CSnakes. An HTTP server or cloud hosting is not required.
 
 ## Primary conversion backend
 
@@ -68,7 +68,7 @@ legacy = DocumentIntelligence(backend=LegacyExtractorBackend())
 result = legacy.extract("document.pdf")
 ```
 
-Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. CI now includes a dedicated real-Docling integration job that installs the Docling extra and converts a generated DOCX without mocking the converter. This is an initial integration gate, not proof of every format, Windows runtime behavior, image-asset preservation, or CSnakes compatibility.
+Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. CI includes a dedicated real-Docling integration job that converts generated DOCX and PDF fixtures without mocking the converter. This is an initial integration gate, not proof of every format, Windows runtime behavior, or CSnakes compatibility.
 
 ## Design principles
 
@@ -88,11 +88,14 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 - The legacy extractor registry remains as an explicit comparison backend.
 - Native Docling data is carried into the document context.
 - Normalized table results retain per-cell text, grid positions, spans and header flags alongside Markdown and the complete native representation; a real DOCX table verifies cell text, header flags and row coordinates in CI.
-- A real DOCX fixture verifies embedded picture extraction and the asset link, plus structured table-cell extraction. Caption text is preserved, but explicit picture-caption association is not exposed by that fixture. Reading-order and hierarchy assertions have been added and are awaiting CI verification.
-- Real Docling conversion on representative documents and Windows/CSnakes validation are still pending.
+- A real DOCX fixture verifies embedded picture extraction and the asset link, plus structured table-cell extraction. Caption text is preserved, but explicit picture-caption association is not exposed by that fixture. Reading-order and hierarchy assertions are verified in CI.
+- A real PDF fixture verifies extracted text and page-level provenance fields (page number, bounding box and coordinate origin).
+- Broader real-format coverage and Windows/CSnakes validation remain in progress.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
-No license has been selected yet. Until a license is added, reuse permissions are not granted by this repository.
+This project is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE).
+
+The license applies to this repository's original project code and documentation. Third-party libraries, models and other bundled or downloaded components remain subject to their own licenses and terms.
