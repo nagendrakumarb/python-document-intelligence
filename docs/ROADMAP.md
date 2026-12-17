@@ -19,6 +19,7 @@
 - [x] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
 - [ ] Verify picture-caption links on real formats where Docling supplies explicit references; DOCX currently preserves the caption as separate text but does not expose an explicit link in the tested fixture.
 - [ ] Verify layout, reading order, table cells, hierarchy and provenance survive normalization.
+- [x] Normalize Docling table cell text, grid coordinates, spans and header/section flags while retaining the native table and Markdown view; unit-tested with structured cell fixtures.
 - [x] Add typed normalized references for Docling parent, child, caption, reference and footnote relationships; verify adapter mapping with unit tests.
 - [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
 - [ ] Benchmark OCR engines against a shared representative corpus before selecting defaults.
