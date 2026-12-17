@@ -143,7 +143,6 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
     [
         (".html", "<html><body><h1>HTML integration heading</h1><p>HTML body sample.</p></body></html>", "HTML body sample."),
         (".md", "# Markdown integration heading\n\nMarkdown body sample.", "Markdown body sample."),
-        (".csv", "Item,Quantity\nPencils,12\n", "Pencils"),
     ],
 )
 def test_real_docling_converts_additional_text_formats(
@@ -161,6 +160,24 @@ def test_real_docling_converts_additional_text_formats(
     assert expected in result.full_text or any(
         block.text and expected in block.text for block in result.blocks
     )
+
+
+def test_real_docling_preserves_csv_as_structured_table(tmp_path: Path):
+    source = tmp_path / "table-sample.csv"
+    source.write_text("Item,Quantity\nPencils,12\n", encoding="utf-8")
+
+    result = DoclingBackend().extract(source)
+
+    assert result.engine == "docling"
+    assert result.native_document is not None
+    assert result.native_document.get("schema_name") == "DoclingDocument"
+    assert result.tables, "CSV rows should be exposed as a normalized table"
+    cell_text = {
+        cell.get("text")
+        for table in result.tables
+        for cell in table.get("cells", ())
+    }
+    assert {"Item", "Quantity", "Pencils", "12"}.issubset(cell_text)
 
 
 def test_real_docling_pdf_preserves_page_and_coordinate_provenance(tmp_path: Path):
