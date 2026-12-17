@@ -1,4 +1,4 @@
-"""Optional Docling-backed document conversion.
+""""Optional Docling-backed document conversion.
 
 Docling remains an optional, lazily imported dependency. The adapter preserves
 Docling's complete native representation alongside the package's stable result
@@ -44,7 +44,7 @@ class DoclingBackend:
         except ImportError as exc:
             raise ImportError(
                 "Docling support is optional. Install it with "
-                "'pip install -e ".[docling]"'."
+                "pip install -e \".[docling]\"."
             ) from exc
 
         pipeline_options = PdfPipelineOptions(
@@ -175,3 +175,4 @@ def _provenance(item: Any) -> tuple[tuple[float, float, float, float] | None, in
 
 def _page_number(item: Any) -> int | None:
     return _provenance(item)[1]
+"
