@@ -1,8 +1,8 @@
 """Optional OCR engine adapters and context-preserving orchestration."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from collections.abc import Sequence
 from typing import Protocol
 
 from docintel.errors import ExtractionError
