@@ -142,6 +142,14 @@ class DoclingBackend:
             str(getattr(item, "self_ref", ""))
             for item, _level in ordered_items
         }
+        # Some importers (notably CSV) expose top-level tables through
+        # document.tables without yielding them from iterate_items().
+        for table in getattr(document, "tables", ()) or ():
+            table_ref = str(getattr(table, "self_ref", ""))
+            if table_ref and table_ref not in seen_refs:
+                ordered_items.append((table, 0))
+                seen_refs.add(table_ref)
+
         for picture in getattr(document, "pictures", ()) or ():
             picture_ref = str(getattr(picture, "self_ref", ""))
             if picture_ref and picture_ref not in seen_refs:
@@ -157,10 +165,7 @@ class DoclingBackend:
 
             if label == "table":
                 kind = "table"
-                try:
-                    tables.append(_table_payload(item, document, item_ref))
-                except (AttributeError, TypeError, ValueError):
-                    tables.append(_table_payload(item, document, item_ref))
+                tables.append(_table_payload(item, document, item_ref))
             elif label in {"picture", "chart"}:
                 kind = "image"
                 asset = _picture_asset(item, document, item_ref)
