@@ -16,7 +16,8 @@
 ## Validation and capability milestones
 
 - [ ] Validate real conversion of PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV and image samples.
-- [ ] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
+- [x] Validate a real DOCX fixture containing an embedded picture, including extracted pixels and the matching content-block asset reference.
+- [ ] Verify picture-caption links on real formats where Docling supplies explicit references; DOCX currently preserves the caption as separate text but does not expose an explicit link in the tested fixture.
 - [ ] Verify layout, reading order, table cells, hierarchy and provenance survive normalization.
 - [x] Add typed normalized references for Docling parent, child, caption, reference and footnote relationships; verify adapter mapping with unit tests.
 - [ ] Verify supported Docling and Python versions, Windows installation, model caching and local/offline execution.
@@ -29,6 +30,6 @@
 - [ ] Retire legacy extractors only after output parity and migration checks.
 - [ ] Add packaging, release automation and user documentation.
 
-Relationship normalization currently preserves explicit Docling reference IDs only; it does not infer semantic links. Real-document integration coverage must verify these relationships before this milestone is considered fully validated.
+Relationship normalization preserves explicit Docling reference IDs only; it does not infer semantic links. The real DOCX fixture confirms that the caption paragraph survives as a distinct text block, but Docling does not expose a picture-to-caption reference for that fixture. The adapter deliberately leaves the relationship unset rather than guessing from proximity or order.
 
 Every milestone must distinguish mocked tests from real conversion evidence. The layer remains domain-neutral; domain-specific interpretation belongs in consuming applications.
