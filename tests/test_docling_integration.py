@@ -34,6 +34,11 @@ def _create_docx_with_picture(path: Path) -> None:
     document.add_paragraph("Real Docling integration content.")
     document.add_picture(BytesIO(_png_pixel()), width=Inches(0.25))
     document.add_paragraph("Figure 1: Embedded pixel image.", style="Caption")
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Item"
+    table.cell(0, 1).text = "Quantity"
+    table.cell(1, 0).text = "Pencils"
+    table.cell(1, 1).text = "12"
     document.save(path)
 
 
@@ -67,6 +72,14 @@ def test_real_docling_converts_docx_and_exports_native_document(tmp_path: Path):
         if block.text and "Figure 1: Embedded pixel image." in block.text
     ]
     assert caption_blocks, "The figure caption must remain a distinct text block"
+
+    assert result.tables, "Docling should identify the embedded DOCX table"
+    table_cells = result.tables[0]["cells"]
+    assert table_cells, "The normalized table must retain individual cells"
+    cell_text = [cell["text"] for cell in table_cells]
+    assert {"Item", "Quantity", "Pencils", "12"}.issubset(set(cell_text))
+    assert any(cell["is_column_header"] for cell in table_cells)
+    assert any(cell["start_row"] == 1 for cell in table_cells)
 
     # DOCX conversion currently exposes this caption as a separate text
     # block, but Docling does not provide an explicit caption reference for
