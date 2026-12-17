@@ -43,7 +43,7 @@ Picture pixels are extracted through Docling's documented `PictureItem.get_image
 - One stable processing entrypoint for all adapters.
 - Backend coordination and explicit capability reporting.
 - Preservation of native document data alongside normalized blocks.
-- Consistent source metadata, warnings and provenance.
+- Consistent source metadata, warnings and provenance, including the original bounding-box coordinate origin.
 - Contextual relationships between text, visuals and tables.
 - Optional specialist processing only where measurable gaps exist.
 - Confidence and human-review hooks without inventing meaning.
