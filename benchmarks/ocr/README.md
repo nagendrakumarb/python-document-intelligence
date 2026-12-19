@@ -70,3 +70,23 @@ This is an experiment harness, not evidence that any operation improves recognit
 ## Automated benchmark run
 
 The repository's **OCR benchmark** GitHub Actions workflow runs the direct EasyOCR baseline, the Docling/EasyOCR integration path, scoring and the controlled preprocessing matrix on pushes affecting OCR benchmark sources. It can also be started manually from the Actions tab. Raw predictions, reports and runtime metadata are uploaded as a 30-day workflow artifact. The workflow uses a CPU GitHub-hosted runner; first execution may download OCR model weights and can take several minutes. The two engine paths share EasyOCR and must not be interpreted as a comparison of independent recognition models.
+
+
+## First measured run — 2026-12-19
+
+GitHub Actions run `50522069873` completed successfully on the CPU runner. It used Python 3.11.18, EasyOCR 1.7.2, Torch 2.16.0, Docling 2.159.1 and OpenCV 5.1.0.95. The raw predictions, per-sample reports and metadata were uploaded as artifact `ocr-benchmark-82c55c85dafbac2796b39412470c707cf0808b71`.
+
+| Execution / preprocessing variant | CER | WER |
+| --- | ---: | ---: |
+| Direct EasyOCR baseline | 10.15% | 6.06% |
+| Docling + EasyOCR baseline | 10.15% | 6.06% |
+| No preprocessing | 10.15% | 6.06% |
+| Auto-deskew | 13.20% | 12.12% |
+| Denoise | 10.15% | 6.06% |
+| Contrast enhancement | 10.15% | 6.06% |
+| Adaptive threshold | 10.15% | 6.06% |
+| Deskew + denoise + contrast | 13.20% | 12.12% |
+
+The two baseline paths produced the same aggregate scores and share EasyOCR; this does not compare independent recognition models. All five samples were processed without runner failures. Four synthetic conditions were transcribed exactly. The single skewed sample accounted for all baseline errors (CER 60.61%, WER 40.00%). Auto-deskew and the combined variant worsened that sample (CER 78.79%, WER 80.00%); the other isolated operations did not change its result. On this corpus, preprocessing did not demonstrate an accuracy benefit. Do not enable deskew or the combined pipeline as a universal default based on these results.
+
+These measurements are deliberately narrow: five synthetic English printed-text images are not representative of real documents, handwriting, multilingual scripts, camera photographs, complex layouts or difficult scans. The result is an engineering baseline, not a production accuracy claim or an engine-selection decision. Broader, independently sourced ground-truth material is required before selecting specialist OCR engines or tuning defaults.
