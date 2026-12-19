@@ -1,0 +1,46 @@
+name: OCR benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/ocr/**"
+      - "src/docintel/ocr.py"
+      - "src/docintel/image_preprocessing.py"
+      - "pyproject.toml"
+      - ".github/workflows/ocr-benchmark.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev,docling-easyocr,ocr,opencv,images]"
+      - name: Run direct EasyOCR baseline
+        run: python benchmarks/ocr/run_engine.py easyocr --output benchmarks/ocr/results/easyocr.json
+      - name: Run Docling EasyOCR integration baseline
+        run: python benchmarks/ocr/run_engine.py docling --output benchmarks/ocr/results/docling.json
+      - name: Score engine runs
+        run: |
+          python benchmarks/ocr/score.py benchmarks/ocr/results/easyocr.json --output benchmarks/ocr/results/easyocr-report.json
+          python benchmarks/ocr/score.py benchmarks/ocr/results/docling.json --output benchmarks/ocr/results/docling-report.json
+      - name: Run controlled preprocessing matrix
+        run: python benchmarks/ocr/run_preprocessing.py --output-dir benchmarks/ocr/results/preprocessing
+      - name: Upload raw predictions and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocr-benchmark-${{ github.sha }}
+          path: benchmarks/ocr/results/
+          if-no-files-found: warn
+          retention-days: 30
