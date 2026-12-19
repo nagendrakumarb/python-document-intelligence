@@ -10,7 +10,6 @@ from typing import Literal
 
 from docintel.models import TextObservation
 
-
 ConfidenceBand = Literal["unavailable", "low", "moderate", "high"]
 
 
