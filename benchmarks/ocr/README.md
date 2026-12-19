@@ -66,3 +66,7 @@ python benchmarks/ocr/run_preprocessing.py --output-dir benchmarks/ocr/results/p
 Each variant produces raw prediction JSON and a scored per-sample/per-condition report. The metadata records the exact preprocessing options, package versions, platform, per-sample runtime and failures. Processed images are temporary; source corpus images are not overwritten.
 
 This is an experiment harness, not evidence that any operation improves recognition. Review CER/WER by sample and condition, along with failures and runtime, before recommending or enabling preprocessing. The small synthetic corpus supports only preliminary engineering observations, not production accuracy claims.
+
+## Automated benchmark run
+
+The repository's **OCR benchmark** GitHub Actions workflow runs the direct EasyOCR baseline, the Docling/EasyOCR integration path, scoring and the controlled preprocessing matrix on pushes affecting OCR benchmark sources. It can also be started manually from the Actions tab. Raw predictions, reports and runtime metadata are uploaded as a 30-day workflow artifact. The workflow uses a CPU GitHub-hosted runner; first execution may download OCR model weights and can take several minutes. The two engine paths share EasyOCR and must not be interpreted as a comparison of independent recognition models.
