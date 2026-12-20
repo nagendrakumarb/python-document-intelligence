@@ -77,6 +77,7 @@ def extract_document_json_with_progress(
     source_path: str,
     progress_path: str,
     stop_path: str,
+    checkpoint_path: str,
 ) -> str:
     """Run extraction while publishing truthful progress for a local .NET host.
 
@@ -96,7 +97,11 @@ def extract_document_json_with_progress(
     try:
         analysis = DocumentIntelligenceManager(
             ocr_manager=OCRManager(EasyOCREngine(languages=("en",)))
-        ).analyze(source_path, progress_callback=report)
+        ).analyze(
+            source_path,
+            progress_callback=report,
+            checkpoint_path=checkpoint_path,
+        )
         result = analysis.extraction
         result_payload = result.to_dict()
         result_payload["full_text"] = result.full_text
