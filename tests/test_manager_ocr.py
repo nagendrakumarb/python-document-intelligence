@@ -158,3 +158,71 @@ def test_manager_resumes_checkpoint_without_repeating_completed_ocr(tmp_path) ->
         "IMAGE 1",
         "IMAGE 2",
     ]
+
+
+
+def test_checkpoint_resume_preserves_interleaved_block_order(tmp_path) -> None:
+    image_bytes = b"fake-image-bytes"
+    blocks = (
+        ContentBlock(block_id="text-1", sequence=0, kind="text", text="Before"),
+        ContentBlock(block_id="image-1", sequence=1, kind="image", asset_id="image-1"),
+        ContentBlock(block_id="text-2", sequence=2, kind="text", text="Between"),
+        ContentBlock(block_id="image-2", sequence=3, kind="image", asset_id="image-2"),
+    )
+    extraction = ExtractionResult(
+        metadata=DocumentMetadata(
+            source_path=str(tmp_path / "source.png"),
+            filename="source.png",
+            extension=".png",
+            size_bytes=len(image_bytes),
+        ),
+        content_type="png",
+        images=tuple(
+            {
+                "id": f"image-{index}",
+                "mime_type": "image/png",
+                "data_base64": base64.b64encode(image_bytes).decode("ascii"),
+            }
+            for index in (1, 2)
+        ),
+        blocks=blocks,
+    )
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source-document")
+    checkpoint = tmp_path / "resume.json"
+    engine = CountingOCREngine()
+    manager = DocumentIntelligenceManager(
+        extraction_service=FakeBackend(extraction),
+        ocr_manager=OCRManager(engine),
+    )
+
+    manager.analyze(
+        str(source),
+        progress_callback=lambda event: not (
+            event.get("stage") == "ocr" and event.get("completed") == 1
+        ),
+        checkpoint_path=checkpoint,
+    )
+
+    class MustRestoreCheckpoint:
+        def extract(self, source_path: str | Path) -> ExtractionResult:
+            raise AssertionError("Resume must restore the checkpointed extraction.")
+
+    resumed = DocumentIntelligenceManager(
+        extraction_service=MustRestoreCheckpoint(),
+        ocr_manager=OCRManager(engine),
+    ).analyze(str(source), checkpoint_path=checkpoint)
+
+    assert [block.block_id for block in resumed.extraction.blocks] == [
+        "text-1",
+        "image-1",
+        "text-2",
+        "image-2",
+    ]
+    assert resumed.extraction.blocks[0].text == "Before"
+    assert resumed.extraction.blocks[2].text == "Between"
+    assert [block.text_observations[0].text for block in resumed.extraction.blocks if block.kind == "image"] == [
+        "IMAGE 1",
+        "IMAGE 2",
+    ]
+    assert engine.calls == 2
