@@ -6,7 +6,7 @@ import base64
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Callable
+from collections.abc import Callable
 
 from docintel.core import DocumentIntelligence
 from docintel.errors import ExtractionError
