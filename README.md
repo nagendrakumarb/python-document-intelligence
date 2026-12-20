@@ -36,7 +36,7 @@ A .NET application can call the same Python core in-process through CSnakes. An 
 The docintel.csnakes_adapter module provides a small, versioned JSON contract for the in-process caller:
 
 - get_capabilities_json() reports the core version and supported extensions.
-- extract_document_json(path) runs the shared document manager, attaches EasyOCR observations to their originating visual blocks when image assets are available, and returns the extraction plus processing decisions as JSON.
+- extract_document_json(path) runs the shared document manager, attaches EasyOCR observations to their originating visual blocks when image assets are available, and returns extraction, processing decisions and conservative OCR confidence assessments as JSON.
 - Errors are returned in a structured success=false error envelope. Successful results use success=true with the result payload.
 
 This is a Python-callable integration boundary, not an HTTP API. The .NET caller is responsible for interpreting the domain-neutral extraction result for its own workflow.
@@ -96,10 +96,10 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 
 - **Set 1 — Document structure and context preservation:** complete.
 - **Set 2 — Real document-format coverage:** complete. The latest standard test/Ruff and real-Docling integration jobs both passed.
-- **Set 3 — OCR, image intelligence and accuracy:** the synthetic benchmark and real mixed-DOCX EasyOCR integration test are verified. Multilingual and difficult real-scan accuracy remain explicitly unvalidated. The manager-level OCR orchestration used by the CSnakes bridge passed unit, Ruff, real EasyOCR and Docling integration jobs in GitHub Actions run 50611154031.
+- **Set 3 — OCR, image intelligence and accuracy:** the synthetic benchmark and real mixed-DOCX EasyOCR integration test are verified. Multilingual and difficult real-scan accuracy remain explicitly unvalidated. The manager-level OCR orchestration and confidence bridge passed unit tests, Ruff, real EasyOCR and Docling integration jobs in GitHub Actions run 50612173169.
 - Docling is the default service backend; legacy extractors remain explicit comparison-only.
 - The real mixed-document OCR integration test passed in GitHub Actions run `50609501761`. This verifies the OCR path and preservation of visual/text context, not broad multilingual or production accuracy.
-- API implementation and hosting are deferred. The immediate integration target is direct in-process CSnakes use from local Creator; the versioned Python bridge is implemented and its standard tests/Ruff checks passed in GitHub Actions run 50611154031.
+- API implementation and hosting are deferred. The immediate integration target is direct in-process CSnakes use from local Creator; the versioned Python bridge is implemented and its standard tests/Ruff checks passed in GitHub Actions run 50612173169.
 - Native Docling data, normalized table cells, image assets, hierarchy and available provenance are preserved. Missing importer metadata is not fabricated.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
