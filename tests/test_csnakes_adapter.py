@@ -93,7 +93,7 @@ def test_extract_document_json_exposes_conservative_ocr_confidence(monkeypatch) 
     assert assessment["band"] == "low"
     assert assessment["raw_score"] == 0.42
     assert assessment["requires_human_review"] is True
-    assert "not" not in assessment["rationale"]
+    assert assessment["rationale"] == "The engine-reported score is below the low-score threshold."
 
 
 def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
