@@ -39,10 +39,12 @@ def extract_document_json(source_path: str) -> str:
     """
     try:
         result = docintel.DocumentIntelligence().extract(source_path)
+        result_payload = result.to_dict()
+        result_payload["full_text"] = result.full_text
         payload: dict[str, Any] = {
             "success": True,
             "bridge_version": BRIDGE_VERSION,
-            "result": result.to_dict(),
+            "result": result_payload,
         }
     except (DocumentIntelligenceError, OSError, ValueError, ImportError) as exc:
         payload = {
