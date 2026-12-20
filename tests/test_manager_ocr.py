@@ -135,7 +135,7 @@ def test_manager_resumes_checkpoint_without_repeating_completed_ocr(tmp_path) ->
     first = first_manager.analyze(
         str(source),
         progress_callback=lambda event: (
-            False if event.get("stage") == "ocr" and event.get("completed") == 1 else True
+            not (event.get("stage") == "ocr" and event.get("completed") == 1)
         ),
         checkpoint_path=checkpoint,
     )
