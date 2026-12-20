@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from docintel.core import DocumentIntelligence
 from docintel.models import (
+    ContentBlock,
     DocumentAnalysis,
     DocumentContext,
     ExtractionResult,
@@ -114,13 +115,17 @@ class DocumentIntelligenceManager:
         )
 
     def _attach_image_observations(self, extraction: ExtractionResult) -> ExtractionResult:
+        ocr_manager = self.ocr_manager
+        if ocr_manager is None:
+            return extraction
+
         assets = {
             str(asset.get("id")): asset
             for asset in extraction.images
             if asset.get("id") is not None
         }
         warnings = list(extraction.warnings)
-        updated_blocks = []
+        updated_blocks: list[ContentBlock] = []
 
         with TemporaryDirectory(prefix="docintel-ocr-") as temporary_directory:
             temporary_root = Path(temporary_directory)
@@ -140,7 +145,7 @@ class DocumentIntelligenceManager:
                 image_path = temporary_root / f"image-{index}{suffix}"
                 try:
                     image_path.write_bytes(base64.b64decode(encoded, validate=True))
-                    enriched, _ocr_result = self.ocr_manager.recognize_block(block, image_path)
+                    enriched, _ocr_result = ocr_manager.recognize_block(block, image_path)
                     updated_blocks.append(enriched)
                 except Exception as exc:
                     warnings.append(
