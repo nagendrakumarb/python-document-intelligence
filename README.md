@@ -96,10 +96,10 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 
 - **Set 1 — Document structure and context preservation:** complete.
 - **Set 2 — Real document-format coverage:** complete. The latest standard test/Ruff and real-Docling integration jobs both passed.
-- **Set 3 — OCR, image intelligence and accuracy:** the synthetic benchmark and real mixed-DOCX EasyOCR integration test are verified. Multilingual and difficult real-scan accuracy remain explicitly unvalidated. The new manager-level OCR orchestration used by the CSnakes bridge is undergoing its own CI validation.
+- **Set 3 — OCR, image intelligence and accuracy:** the synthetic benchmark and real mixed-DOCX EasyOCR integration test are verified. Multilingual and difficult real-scan accuracy remain explicitly unvalidated. The manager-level OCR orchestration used by the CSnakes bridge passed unit, Ruff, real EasyOCR and Docling integration jobs in GitHub Actions run 50611154031.
 - Docling is the default service backend; legacy extractors remain explicit comparison-only.
 - The real mixed-document OCR integration test passed in GitHub Actions run `50609501761`. This verifies the OCR path and preservation of visual/text context, not broad multilingual or production accuracy.
-- API implementation and hosting are deferred. The immediate integration target is direct in-process CSnakes use from local Creator; the versioned Python bridge is implemented and its tests are pending CI verification.
+- API implementation and hosting are deferred. The immediate integration target is direct in-process CSnakes use from local Creator; the versioned Python bridge is implemented and its standard tests/Ruff checks passed in GitHub Actions run 50611154031.
 - Native Docling data, normalized table cells, image assets, hierarchy and available provenance are preserved. Missing importer metadata is not fabricated.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
