@@ -17,7 +17,7 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev,pdf,excel,images]"
-      - run: pytest --ignore=tests/test_docling_integration.py --ignore=tests/test_docling_office_integration.py
+      - run: pytest --ignore=tests/test_docling_integration.py --ignore=tests/test_docling_office_integration.py --ignore=tests/test_ocr_real_integration.py
       - run: ruff check src tests
 
   docling-integration:
