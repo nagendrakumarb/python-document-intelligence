@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import docintel
 from docintel import csnakes_adapter
-from docintel.models import ProcessingPlan
+from docintel.models import ProcessingPlan, TextObservation
 
 
 def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatch) -> None:
@@ -23,6 +24,8 @@ def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatc
 
 def test_extract_document_json_returns_success_envelope(monkeypatch) -> None:
     class FakeResult:
+        blocks = ()
+
         @property
         def full_text(self):
             return "sample"
@@ -50,6 +53,47 @@ def test_extract_document_json_returns_success_envelope(monkeypatch) -> None:
     assert payload["result"]["full_text"] == "sample"
     assert payload["result"]["blocks"] == []
     assert payload["result"]["processing_plan"] == {"decisions": [], "warnings": []}
+    assert payload["result"]["ocr_confidence_assessments"] == {}
+
+
+def test_extract_document_json_exposes_conservative_ocr_confidence(monkeypatch) -> None:
+    observation = TextObservation(
+        text="uncertain text",
+        engine="easyocr",
+        confidence=0.42,
+    )
+
+    class FakeResult:
+        full_text = "uncertain text"
+        blocks = (
+            SimpleNamespace(
+                block_id="image-1",
+                text_observations=(observation,),
+            ),
+        )
+
+        def to_dict(self):
+            return {"blocks": []}
+
+    class FakeAnalysis:
+        extraction = FakeResult()
+        processing_plan = ProcessingPlan()
+
+    class FakeManager:
+        def __init__(self, ocr_manager):
+            assert ocr_manager is not None
+
+        def analyze(self, source_path: str):
+            return FakeAnalysis()
+
+    monkeypatch.setattr(csnakes_adapter, "DocumentIntelligenceManager", FakeManager)
+    payload = json.loads(csnakes_adapter.extract_document_json("diagram.png"))
+
+    assessment = payload["result"]["ocr_confidence_assessments"]["image-1"][0]
+    assert assessment["band"] == "low"
+    assert assessment["raw_score"] == 0.42
+    assert assessment["requires_human_review"] is True
+    assert "not" not in assessment["rationale"]
 
 
 def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
