@@ -100,8 +100,8 @@ class DocumentIntelligenceManager:
     ) -> DocumentAnalysis:
         """Analyze a document and report only genuine processing boundaries.
 
-        Docling conversion is currently monolithic, so extraction is indeterminate.
-        Returning False from the callback requests a stop at the next safe boundary.
+        Docling progress events are forwarded as page, phase, and enrichment updates.
+        Docling conversion itself is not cancellable; stop is honored at the next safe boundary.
         """
         def report(stage: str, completed: int | None = None, total: int | None = None,
                    detail: str | None = None) -> bool:
@@ -128,8 +128,17 @@ class DocumentIntelligenceManager:
             extraction = extraction_from_dict(checkpoint["extraction"])
             report("checkpoint_restored", 1, 1, "Resuming from saved extraction.")
         else:
-            report("document_extraction", detail="Docling extraction; granular progress is unavailable.")
-            extraction = self.extraction_service.extract(source_path)
+            report("document_extraction", detail="Starting document conversion; waiting for Docling initialization.")
+            def extraction_progress(event: dict[str, object]) -> bool:
+                return report(
+                    str(event.get("stage", "document_extraction")),
+                    event.get("completed") if isinstance(event.get("completed"), int) else None,
+                    event.get("total") if isinstance(event.get("total"), int) else None,
+                    str(event["detail"]) if event.get("detail") else None,
+                )
+            extraction = self.extraction_service.extract(
+                source_path, progress_callback=extraction_progress
+            )
             if checkpoint_path is not None:
                 save_checkpoint(checkpoint_path, source_path, extraction.to_dict())
         stopped = not report("document_extraction_complete", 1, 1)
