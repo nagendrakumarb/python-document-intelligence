@@ -12,7 +12,7 @@ def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatc
     class FakeService:
         supported_extensions = (".pdf", ".docx", ".png")
 
-    monkeypatch.setattr(csnakes_adapter, "DocumentIntelligence", FakeService)
+    monkeypatch.setattr(docintel, "DocumentIntelligence", FakeService)
     payload = json.loads(csnakes_adapter.get_capabilities_json())
 
     assert payload["bridge_version"] == "1"
@@ -30,7 +30,7 @@ def test_extract_document_json_returns_success_envelope(monkeypatch) -> None:
             assert source_path == "sample.pdf"
             return FakeResult()
 
-    monkeypatch.setattr(csnakes_adapter, "DocumentIntelligence", FakeService)
+    monkeypatch.setattr(docintel, "DocumentIntelligence", FakeService)
     payload = json.loads(csnakes_adapter.extract_document_json("sample.pdf"))
 
     assert payload == {
@@ -45,7 +45,7 @@ def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
         def extract(self, source_path: str):
             raise FileNotFoundError("missing.pdf")
 
-    monkeypatch.setattr(csnakes_adapter, "DocumentIntelligence", FakeService)
+    monkeypatch.setattr(docintel, "DocumentIntelligence", FakeService)
     payload = json.loads(csnakes_adapter.extract_document_json("missing.pdf"))
 
     assert payload["success"] is False
