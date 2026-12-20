@@ -10,7 +10,7 @@ import json
 import platform
 from typing import Any
 
-from docintel import DocumentIntelligence, __version__
+import docintel
 from docintel.errors import DocumentIntelligenceError
 
 
@@ -19,11 +19,11 @@ BRIDGE_VERSION = "1"
 
 def get_capabilities_json() -> str:
     """Return the core version and advertised formats as JSON."""
-    service = DocumentIntelligence()
+    service = docintel.DocumentIntelligence()
     return json.dumps(
         {
             "bridge_version": BRIDGE_VERSION,
-            "core_version": __version__,
+            "core_version": docintel.__version__,
             "python_version": platform.python_version(),
             "supported_extensions": list(service.supported_extensions),
         },
@@ -38,7 +38,7 @@ def extract_document_json(source_path: str) -> str:
     actionable messages without parsing Python exception text.
     """
     try:
-        result = DocumentIntelligence().extract(source_path)
+        result = docintel.DocumentIntelligence().extract(source_path)
         payload: dict[str, Any] = {
             "success": True,
             "bridge_version": BRIDGE_VERSION,
