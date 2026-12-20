@@ -8,7 +8,11 @@ class FakeConverter:
     def __init__(self, document):
         self.document = document
 
-    def convert(self, _path):
+    def convert(self, _path, progress_callback=None):
+        if progress_callback is not None:
+            progress_callback(SimpleNamespace(
+                completed_pages=1, total_pages=3, page_no=1, success=True
+            ))
         return SimpleNamespace(document=self.document, errors=[])
 
 
@@ -109,3 +113,20 @@ def test_docling_options_are_domain_neutral():
     options = DoclingOptions(ocr_engine="easyocr", languages=("en", "fr"))
     assert options.ocr_engine == "easyocr"
     assert options.languages == ("en", "fr")
+
+
+
+def test_docling_backend_forwards_page_progress(tmp_path: Path):
+    source = tmp_path / "sample.pdf"
+    source.write_bytes(b"sample")
+    events = []
+    backend = DoclingBackend(converter=FakeConverter(FakeDocument()))
+
+    backend.extract(source, progress_callback=events.append)
+
+    assert events == [{
+        "stage": "document_pages",
+        "completed": 1,
+        "total": 3,
+        "detail": "Page 1 completed",
+    }]
