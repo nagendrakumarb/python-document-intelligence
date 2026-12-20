@@ -1,12 +1,21 @@
 """High-level document orchestration and context-aware routing."""
 
+from __future__ import annotations
+
+import base64
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from docintel.core import DocumentIntelligence
 from docintel.models import (
     DocumentAnalysis,
     DocumentContext,
+    ExtractionResult,
     ProcessingDecision,
     ProcessingPlan,
 )
+from docintel.ocr import OCRManager
 
 
 class ContextualProcessingManager:
@@ -67,19 +76,30 @@ class ContextualProcessingManager:
 
 
 class DocumentIntelligenceManager:
-    """Coordinate extraction, context preservation, and processing decisions."""
+    """Coordinate extraction, optional OCR, context preservation, and processing decisions."""
 
     def __init__(
         self,
         extraction_service: DocumentIntelligence | None = None,
         processing_manager: ContextualProcessingManager | None = None,
+        ocr_manager: OCRManager | None = None,
     ) -> None:
         self.extraction_service = extraction_service or DocumentIntelligence()
         self.processing_manager = processing_manager or ContextualProcessingManager()
+        self.ocr_manager = ocr_manager
 
     def analyze(self, source_path: str) -> DocumentAnalysis:
-        """Extract a source and prepare a context-aware processing plan."""
+        """Extract a source and prepare a context-aware processing plan.
+
+        When an OCR manager is supplied, OCR observations are attached to their
+        originating visual blocks. The original image assets and source blocks
+        remain intact, and an OCR failure becomes a warning rather than losing
+        the document extraction.
+        """
         extraction = self.extraction_service.extract(source_path)
+        if self.ocr_manager is not None:
+            extraction = self._attach_image_observations(extraction)
+
         context = DocumentContext(
             metadata=extraction.metadata,
             blocks=extraction.blocks,
@@ -91,4 +111,45 @@ class DocumentIntelligenceManager:
             extraction=extraction,
             context=context,
             processing_plan=plan,
+        )
+
+    def _attach_image_observations(self, extraction: ExtractionResult) -> ExtractionResult:
+        assets = {
+            str(asset.get("id")): asset
+            for asset in extraction.images
+            if asset.get("id") is not None
+        }
+        warnings = list(extraction.warnings)
+        updated_blocks = []
+
+        with TemporaryDirectory(prefix="docintel-ocr-") as temporary_directory:
+            temporary_root = Path(temporary_directory)
+            for index, block in enumerate(extraction.blocks):
+                asset = assets.get(block.asset_id or "")
+                encoded = asset.get("data_base64") if asset else None
+                if (
+                    block.kind not in {"image", "visual", "composite"}
+                    or not isinstance(encoded, str)
+                    or not encoded
+                ):
+                    updated_blocks.append(block)
+                    continue
+
+                mime_type = str(asset.get("mime_type") or "image/png").lower()
+                suffix = ".jpg" if "jpeg" in mime_type or "jpg" in mime_type else ".png"
+                image_path = temporary_root / f"image-{index}{suffix}"
+                try:
+                    image_path.write_bytes(base64.b64decode(encoded, validate=True))
+                    enriched, _ocr_result = self.ocr_manager.recognize_block(block, image_path)
+                    updated_blocks.append(enriched)
+                except Exception as exc:
+                    warnings.append(
+                        f"OCR could not process visual asset '{block.asset_id}': {exc}"
+                    )
+                    updated_blocks.append(block)
+
+        return replace(
+            extraction,
+            blocks=tuple(updated_blocks),
+            warnings=tuple(warnings),
         )
