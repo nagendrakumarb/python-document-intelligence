@@ -19,7 +19,7 @@ class DocumentBackend(Protocol):
     @property
     def supported_extensions(self) -> tuple[str, ...]: ...
 
-    def extract(self, source_path: str | Path) -> ExtractionResult: ...
+    def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult: ...
 
 
 class LegacyExtractorBackend:
@@ -69,7 +69,7 @@ class DocumentIntelligence:
     def supported_extensions(self) -> tuple[str, ...]:
         return self.backend.supported_extensions
 
-    def extract(self, source_path: str | Path) -> ExtractionResult:
+    def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult:
         path = Path(source_path).expanduser()
         if not path.exists():
             raise FileNotFoundError(f"Source document does not exist: {path}")
