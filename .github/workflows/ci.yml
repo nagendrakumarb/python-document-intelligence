@@ -31,3 +31,15 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev,docling,pdf,office]"
       - run: pytest tests/test_docling_integration.py tests/test_docling_office_integration.py
+
+  ocr-real-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev,docling-easyocr,ocr,images]"
+      - run: pytest tests/test_ocr_real_integration.py
