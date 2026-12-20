@@ -43,7 +43,7 @@ class LegacyExtractorBackend:
     def supported_extensions(self) -> tuple[str, ...]:
         return self.registry.supported_extensions
 
-    def extract(self, source_path: str | Path) -> ExtractionResult:
+    def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult:
         path = Path(source_path).expanduser()
         extractor = self.registry.resolve(path.suffix)
         if extractor is None:
@@ -75,4 +75,10 @@ class DocumentIntelligence:
             raise FileNotFoundError(f"Source document does not exist: {path}")
         if not path.is_file():
             raise IsADirectoryError(f"Source path is not a file: {path}")
+        if progress_callback is not None:
+            try:
+                return self.backend.extract(path, progress_callback=progress_callback)
+            except TypeError as exc:
+                if "progress_callback" not in str(exc):
+                    raise
         return self.backend.extract(path)
