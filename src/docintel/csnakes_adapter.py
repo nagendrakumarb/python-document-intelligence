@@ -79,19 +79,23 @@ def extract_document_json_with_progress(
     stop_path: str,
     checkpoint_path: str,
 ) -> str:
-    """Run extraction while publishing truthful progress for a local .NET host.
+    """Run extraction and append every truthful progress event for a local .NET host.
 
-    Progress is atomically replaced at real stage/item boundaries. The stop
-    marker is checked at those boundaries; Docling's conversion itself remains
-    non-interruptible and is explicitly reported as indeterminate.
+    Each event is written as one flushed JSONL record so a polling consumer
+    cannot miss intermediate page or OCR updates. The stop marker is checked
+    at real processing boundaries; Docling conversion itself is non-interruptible.
     """
     progress_file = Path(progress_path)
     stop_file = Path(stop_path)
 
+    progress_file.parent.mkdir(parents=True, exist_ok=True)
+
     def report(event: dict[str, object]) -> bool:
-        temporary = progress_file.with_suffix(progress_file.suffix + ".tmp")
-        temporary.write_text(json.dumps(event, ensure_ascii=False), encoding="utf-8")
-        temporary.replace(progress_file)
+        # Append-only JSON Lines: preserve every event even when several
+        # Docling callbacks arrive between two .NET polling intervals.
+        with progress_file.open("a", encoding="utf-8", newline="\\n") as stream:
+            stream.write(json.dumps(event, ensure_ascii=False) + "\\n")
+            stream.flush()
         return not stop_file.exists()
 
     try:
