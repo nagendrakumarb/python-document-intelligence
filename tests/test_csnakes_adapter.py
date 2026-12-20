@@ -22,8 +22,12 @@ def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatc
 
 def test_extract_document_json_returns_success_envelope(monkeypatch) -> None:
     class FakeResult:
+        @property
+        def full_text(self):
+            return "sample"
+
         def to_dict(self):
-            return {"full_text": "sample", "blocks": []}
+            return {"blocks": []}
 
     class FakeService:
         def extract(self, source_path: str):
