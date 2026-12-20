@@ -26,7 +26,7 @@ Docling and optional specialist engines
 
 ## Runtime boundary
 
-The Python core owns document conversion coordination, context preservation, and normalized access. CLI, optional REST, and CSnakes modules are adapters only. A local .NET application calls Python in-process through CSnakes; no HTTP server or cloud service is required.
+The Python core owns document conversion coordination, context preservation, and normalized access. CLI and CSnakes are access adapters; a REST adapter is a possible future extension but is not currently being implemented. A local .NET application calls Python in-process through CSnakes; no HTTP server or cloud service is required.
 
 ## Backend strategy
 
@@ -49,7 +49,7 @@ The repository already contains:
 
 These are implementation capabilities, not evidence of comparative accuracy. Set 3 establishes a reproducible evaluation before changing defaults or adding dependencies. The benchmark must use fixed source images and ground-truth transcription, report character error rate (CER) and word error rate (WER), retain per-sample results, and record engine/model versions, language settings, preprocessing configuration, runtime and failures. Results must be segmented by image condition rather than hidden in one aggregate score.
 
-The initial evaluation dimensions are clean print, low resolution, skew/rotation, noise/low contrast, multilingual text and mixed visual-plus-text pages. Compare the currently available Docling OCR path with the existing EasyOCR adapter where the same input and ground truth can be supplied. Test preprocessing as a controlled before/after variable. Add another OCR engine or make OpenCV a recommended path only when reproducible results show a meaningful improvement without unacceptable regressions in speed, reliability, provenance or deployment complexity.
+The initial synthetic evaluation covers clean print, low resolution, skew/rotation, noise and low contrast. A real-engine mixed DOCX integration test now confirms EasyOCR recognizes an embedded diagram label while keeping observations attached to the source picture and preserving surrounding prose order. Multilingual text and difficult real-world scans remain unvalidated. Compare the currently available Docling OCR path with the existing EasyOCR adapter only where identical inputs and reliable ground truth are available. Test preprocessing as a controlled before/after variable. Add another OCR engine or make OpenCV a recommended path only when reproducible results show a meaningful improvement without unacceptable regressions in speed, reliability, provenance or deployment complexity.
 
 Do not split a page's visual content and text into unrelated streams when their layout or semantic relationship matters. Preserve source assets, OCR regions, coordinates and their associations; do not infer relationships unsupported by the source or engine.
 
