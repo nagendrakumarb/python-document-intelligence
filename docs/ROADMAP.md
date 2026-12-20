@@ -31,7 +31,8 @@
 - [x] Record the evidence-based decision: retain the existing optional preprocessing capabilities, but do not enable deskew or combined preprocessing as universal defaults; no specialist engine selection is justified by this corpus.
 
 - [x] Add a real-Docling DOCX integration test proving OCR observations remain attached to their originating picture while surrounding prose and captions remain separate and ordered.
-- [ ] Validate actual OCR output on mixed visual-plus-text material, multilingual scripts and difficult scans; the existing mixed DOCX test currently verifies observation attachment using a fixture, not OCR accuracy.
+- [x] Validate actual EasyOCR output on mixed visual-plus-text material: the real DOCX integration test extracts an embedded diagram, recognizes its printed label and number, and verifies observations remain attached to the originating image while surrounding prose stays separate and ordered (GitHub Actions run 50609501761).
+- [ ] Broader multilingual-script, handwriting and difficult real-scan accuracy validation remains open; the current measured corpus is synthetic English print and must not be treated as production accuracy evidence.
 - [x] Add conservative OCR confidence bands and explicit human-review flags; raw engine scores are not represented as calibrated probabilities.
 
 ## Required production gate — CSnakes + local Creator (before Set 4)
@@ -43,19 +44,24 @@
 - [ ] Package the Python runtime, dependencies and OCR model assets for production-like Windows deployment.
 - [ ] Complete end-to-end Windows acceptance tests and confirm Creator is production-usable.
 
-## Set 4 — Advanced intelligence and optional REST API
+## Set 4 — Advanced Python document intelligence
 
 - [ ] Extend general-purpose document intelligence only where validated gaps justify it.
-- [ ] Build an optional REST API as another access surface over the same Python core; do not duplicate processing logic.
-- [ ] Validate API authentication, upload limits, CORS, rate limits, asynchronous processing and error contracts.
-- [ ] Consider Cloudflare/API hosting only after the required local Creator production gate is complete.
+- [ ] Address the documented multilingual, handwriting and difficult-scan validation gaps using suitable ground-truth material.
+- [ ] Add further processing strategies only when measured evidence demonstrates a real need.
+
+### Deferred separate workstream — API development and son training
+
+- [ ] No API implementation, framework selection, HTTP server, hosting or deployment work is active in the current delivery.
+- [ ] After the local Creator production milestone, plan a separate project-specific learning and implementation workstream for the user's son. It should teach the existing system's purpose, architecture, processing flow and component responsibilities through practical Python work, with an API as one later application of that understanding.
+- [ ] Any future API should be an adapter over the same Python core, not duplicated processing logic; begin only with the user's explicit authorization.
 
 ## Set 5 — Production release and Blazor integration
 
-- [ ] Add Windows/CSnakes and API CI gates with regression coverage.
+- [ ] Add Windows/CSnakes CI gates with regression coverage. API CI is deferred with API development.
 - [ ] Review packaging, dependency and model licensing/security.
 - [ ] Complete documentation, versioning and release automation.
-- [ ] Integrate the optional API with the Blazor WebAssembly client only after API security and deployment validation.
+- [ ] Blazor WebAssembly API integration is deferred; do not begin until separately authorized.
 - [ ] Retire legacy extractors only after parity and migration checks.
 
 ## Validation rules
