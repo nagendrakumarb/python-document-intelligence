@@ -221,8 +221,10 @@ def test_checkpoint_resume_preserves_interleaved_block_order(tmp_path) -> None:
     ]
     assert resumed.extraction.blocks[0].text == "Before"
     assert resumed.extraction.blocks[2].text == "Between"
-    assert [block.text_observations[0].text for block in resumed.extraction.blocks if block.kind == "image"] == [
-        "IMAGE 1",
-        "IMAGE 2",
+    image_observations = [
+        block.text_observations[0].text
+        for block in resumed.extraction.blocks
+        if block.kind == "image"
     ]
+    assert image_observations == ["IMAGE 1", "IMAGE 2"]
     assert engine.calls == 2
