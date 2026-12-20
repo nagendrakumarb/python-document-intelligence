@@ -1,0 +1,53 @@
+"""Stable JSON bridge for direct in-process CSnakes consumers.
+
+This is a thin access adapter over the public Python core. It does not start
+an HTTP server and contains no document-processing implementation of its own.
+"""
+
+from __future__ import annotations
+
+import json
+import platform
+from typing import Any
+
+from docintel import DocumentIntelligence, __version__
+from docintel.errors import DocumentIntelligenceError
+
+
+BRIDGE_VERSION = "1"
+
+
+def get_capabilities_json() -> str:
+    """Return the core version and advertised formats as JSON."""
+    service = DocumentIntelligence()
+    return json.dumps(
+        {
+            "bridge_version": BRIDGE_VERSION,
+            "core_version": __version__,
+            "python_version": platform.python_version(),
+            "supported_extensions": list(service.supported_extensions),
+        },
+        ensure_ascii=False,
+    )
+
+
+def extract_document_json(source_path: str) -> str:
+    """Extract one local document and return a stable JSON result envelope.
+
+    Errors are represented as structured data so the .NET caller can display
+    actionable messages without parsing Python exception text.
+    """
+    try:
+        result = DocumentIntelligence().extract(source_path)
+        payload: dict[str, Any] = {
+            "success": True,
+            "bridge_version": BRIDGE_VERSION,
+            "result": result.to_dict(),
+        }
+    except (DocumentIntelligenceError, OSError, ValueError, ImportError) as exc:
+        payload = {
+            "success": False,
+            "bridge_version": BRIDGE_VERSION,
+            "error": {"type": type(exc).__name__, "message": str(exc)},
+        }
+    return json.dumps(payload, ensure_ascii=False)
