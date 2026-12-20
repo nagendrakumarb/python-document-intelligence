@@ -14,6 +14,7 @@ from dataclasses import asdict
 from typing import Any
 
 import docintel
+from docintel.confidence import assess_ocr_observations
 from docintel.errors import DocumentIntelligenceError
 from docintel.manager import DocumentIntelligenceManager
 from docintel.ocr import EasyOCREngine, OCRManager
@@ -50,6 +51,14 @@ def extract_document_json(source_path: str) -> str:
         result_payload = result.to_dict()
         result_payload["full_text"] = result.full_text
         result_payload["processing_plan"] = asdict(analysis.processing_plan)
+        result_payload["ocr_confidence_assessments"] = {
+            block.block_id: [
+                asdict(assessment)
+                for assessment in assess_ocr_observations(block.text_observations)
+            ]
+            for block in result.blocks
+            if block.text_observations
+        }
         payload: dict[str, Any] = {
             "success": True,
             "bridge_version": BRIDGE_VERSION,
