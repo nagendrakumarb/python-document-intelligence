@@ -4,6 +4,8 @@ This is a thin access adapter over the public Python core. It does not start
 an HTTP server and contains no document-processing implementation of its own.
 """
 
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 import json
