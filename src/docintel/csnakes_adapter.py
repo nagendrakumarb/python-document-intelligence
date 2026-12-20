@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import platform
+from pathlib import Path
 from dataclasses import asdict
 from typing import Any
 
@@ -71,3 +72,54 @@ def extract_document_json(source_path: str) -> str:
             "error": {"type": type(exc).__name__, "message": str(exc)},
         }
     return json.dumps(payload, ensure_ascii=False)
+
+def extract_document_json_with_progress(
+    source_path: str,
+    progress_path: str,
+    stop_path: str,
+) -> str:
+    """Run extraction while publishing truthful progress for a local .NET host.
+
+    Progress is atomically replaced at real stage/item boundaries. The stop
+    marker is checked at those boundaries; Docling's conversion itself remains
+    non-interruptible and is explicitly reported as indeterminate.
+    """
+    progress_file = Path(progress_path)
+    stop_file = Path(stop_path)
+
+    def report(event: dict[str, object]) -> bool:
+        temporary = progress_file.with_suffix(progress_file.suffix + ".tmp")
+        temporary.write_text(json.dumps(event, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(progress_file)
+        return not stop_file.exists()
+
+    try:
+        analysis = DocumentIntelligenceManager(
+            ocr_manager=OCRManager(EasyOCREngine(languages=("en",)))
+        ).analyze(source_path, progress_callback=report)
+        result = analysis.extraction
+        result_payload = result.to_dict()
+        result_payload["full_text"] = result.full_text
+        result_payload["processing_plan"] = asdict(analysis.processing_plan)
+        result_payload["ocr_confidence_assessments"] = {
+            block.block_id: [
+                asdict(assessment)
+                for assessment in assess_ocr_observations(block.text_observations)
+            ]
+            for block in result.blocks
+            if block.text_observations
+        }
+        return json.dumps(
+            {"success": True, "bridge_version": BRIDGE_VERSION, "result": result_payload},
+            ensure_ascii=False,
+        )
+    except (DocumentIntelligenceError, OSError, ValueError, ImportError) as exc:
+        return json.dumps(
+            {
+                "success": False,
+                "bridge_version": BRIDGE_VERSION,
+                "error": {"type": type(exc).__name__, "message": str(exc)},
+            },
+            ensure_ascii=False,
+        )
+
