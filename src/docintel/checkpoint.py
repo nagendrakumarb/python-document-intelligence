@@ -1,5 +1,7 @@
 """Validated, atomic checkpoint storage for resumable document processing."""
 
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 import hashlib
