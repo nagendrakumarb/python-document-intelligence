@@ -10,7 +10,7 @@ import json
 import platform
 from typing import Any
 
-from docintel import __version__, DocumentIntelligence
+from docintel import DocumentIntelligence, __version__
 from docintel.errors import DocumentIntelligenceError
 
 
