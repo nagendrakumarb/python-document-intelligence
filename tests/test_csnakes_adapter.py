@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import docintel
 from docintel import csnakes_adapter
 
 
@@ -15,7 +16,7 @@ def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatc
     payload = json.loads(csnakes_adapter.get_capabilities_json())
 
     assert payload["bridge_version"] == "1"
-    assert payload["core_version"] == csnakes_adapter.__version__
+    assert payload["core_version"] == docintel.__version__
     assert payload["supported_extensions"] == [".pdf", ".docx", ".png"]
 
 
