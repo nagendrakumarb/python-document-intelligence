@@ -21,7 +21,11 @@ class FakeBackend:
     def __init__(self, result: ExtractionResult) -> None:
         self.result = result
 
-    def extract(self, source_path: str | Path) -> ExtractionResult:
+    def extract(
+        self,
+        source_path: str | Path,
+        progress_callback=None,
+    ) -> ExtractionResult:
         return self.result
 
 
@@ -144,7 +148,7 @@ def test_manager_resumes_checkpoint_without_repeating_completed_ocr(tmp_path) ->
     assert engine.calls == 1
 
     class MustRestoreCheckpoint:
-        def extract(self, source_path: str | Path) -> ExtractionResult:
+        def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult:
             raise AssertionError("A valid checkpoint should bypass source extraction.")
 
     resumed_manager = DocumentIntelligenceManager(
@@ -205,7 +209,7 @@ def test_checkpoint_resume_preserves_interleaved_block_order(tmp_path) -> None:
     )
 
     class MustRestoreCheckpoint:
-        def extract(self, source_path: str | Path) -> ExtractionResult:
+        def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult:
             raise AssertionError("Resume must restore the checkpointed extraction.")
 
     resumed = DocumentIntelligenceManager(
@@ -249,7 +253,7 @@ def test_manager_reextracts_when_checkpoint_source_changes(tmp_path) -> None:
             super().__init__(result)
             self.calls = 0
 
-        def extract(self, source_path: str | Path) -> ExtractionResult:
+        def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult:
             self.calls += 1
             return self.result
 
