@@ -102,8 +102,8 @@ class DoclingBackend:
         )
         return self._converter
 
-    def extract(self, source_path: str | Path) -> Any:
-        """Convert a local file into the shared result plus native Docling data."""
+    def extract(self, source_path: str | Path, progress_callback: Any = None) -> Any:
+        """Convert a local file, forwarding Docling's real progress events."""
         from docintel.models import (
             ContentBlock,
             DocumentMetadata,
@@ -119,7 +119,47 @@ class DoclingBackend:
         if not path.is_file():
             raise IsADirectoryError(f"Source path is not a file: {path}")
 
-        conversion = self._get_converter().convert(str(path))
+        def forward_progress(event: Any) -> None:
+            if progress_callback is None:
+                return
+            name = type(event).__name__
+            if name == "PageCompletedProgress":
+                progress_callback({
+                    "stage": "document_pages",
+                    "completed": int(getattr(event, "completed_pages", 0)),
+                    "total": int(getattr(event, "total_pages", 0)),
+                    "detail": f"Page {getattr(event, 'page_no', '?')} completed"
+                    + ("" if getattr(event, "success", True) else " with errors"),
+                })
+            elif name == "PhaseStartedProgress":
+                phase = getattr(event, "phase", "processing")
+                progress_callback({
+                    "stage": f"docling_{getattr(phase, 'value', phase)}",
+                    "detail": f"Docling: {getattr(phase, 'value', phase)}",
+                })
+            elif name == "EnrichmentProgress":
+                label = str(getattr(event, "label", None) or getattr(event, "step", "Enrichment"))
+                progress_callback({
+                    "stage": "document_enrichment",
+                    "completed": int(getattr(event, "completed_items", 0)),
+                    "total": int(getattr(event, "total_items", 0)),
+                    "detail": label,
+                })
+            elif name == "DocumentStartedProgress":
+                progress_callback({
+                    "stage": "document_extraction",
+                    "detail": "Docling started document conversion",
+                })
+            elif name == "DocumentCompletedProgress":
+                progress_callback({
+                    "stage": "document_conversion_complete",
+                    "detail": f"Docling conversion status: {getattr(getattr(event, 'status', None), 'value', getattr(event, 'status', 'complete'))}",
+                })
+
+        conversion = self._get_converter().convert(
+            str(path),
+            progress_callback=forward_progress if progress_callback is not None else None,
+        )
         document = conversion.document
         if document is None:
             errors = tuple(str(error) for error in getattr(conversion, "errors", ()) if error)
