@@ -6,6 +6,7 @@ import base64
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Callable
 
 from docintel.core import DocumentIntelligence
 from docintel.errors import ExtractionError
@@ -90,17 +91,41 @@ class DocumentIntelligenceManager:
         self.processing_manager = processing_manager or ContextualProcessingManager()
         self.ocr_manager = ocr_manager
 
-    def analyze(self, source_path: str) -> DocumentAnalysis:
-        """Extract a source and prepare a context-aware processing plan.
+    def analyze(
+        self,
+        source_path: str,
+        progress_callback: Callable[[dict[str, object]], bool | None] | None = None,
+    ) -> DocumentAnalysis:
+        """Analyze a document and report only genuine processing boundaries.
 
-        When an OCR manager is supplied, OCR observations are attached to their
-        originating visual blocks. The original image assets and source blocks
-        remain intact, and an OCR failure becomes a warning rather than losing
-        the document extraction.
+        Docling conversion is currently monolithic, so extraction is indeterminate.
+        Returning False from the callback requests a stop at the next safe boundary.
         """
+        def report(stage: str, completed: int | None = None, total: int | None = None,
+                   detail: str | None = None) -> bool:
+            if progress_callback is None:
+                return True
+            event: dict[str, object] = {"stage": stage}
+            if completed is not None:
+                event["completed"] = completed
+            if total is not None:
+                event["total"] = total
+            if detail:
+                event["detail"] = detail
+            return progress_callback(event) is not False
+
+        report("document_extraction", detail="Docling extraction; granular progress is unavailable.")
         extraction = self.extraction_service.extract(source_path)
-        if self.ocr_manager is not None:
-            extraction = self._attach_image_observations(extraction)
+        stopped = not report("document_extraction_complete", 1, 1)
+        if not stopped and self.ocr_manager is not None:
+            extraction, stopped = self._attach_image_observations(extraction, report)
+        if stopped:
+            extraction = replace(
+                extraction,
+                warnings=tuple(extraction.warnings) + (
+                    "Stopped at a safe boundary. Completed work is retained; unfinished work is not marked complete.",
+                ),
+            )
 
         context = DocumentContext(
             metadata=extraction.metadata,
@@ -115,10 +140,14 @@ class DocumentIntelligenceManager:
             processing_plan=plan,
         )
 
-    def _attach_image_observations(self, extraction: ExtractionResult) -> ExtractionResult:
+    def _attach_image_observations(
+        self,
+        extraction: ExtractionResult,
+        report: Callable[[str, int | None, int | None, str | None], bool],
+    ) -> tuple[ExtractionResult, bool]:
         ocr_manager = self.ocr_manager
         if ocr_manager is None:
-            return extraction
+            return extraction, False
 
         assets = {
             str(asset.get("id")): asset
@@ -127,17 +156,23 @@ class DocumentIntelligenceManager:
         }
         warnings = list(extraction.warnings)
         updated_blocks: list[ContentBlock] = []
-
+        work_items = [
+            (index, block)
+            for index, block in enumerate(extraction.blocks)
+            if block.kind in {"image", "visual", "composite"}
+            and isinstance((assets.get(block.asset_id or "") or {}).get("data_base64"), str)
+            and bool((assets.get(block.asset_id or "") or {}).get("data_base64"))
+        ]
+        completed = 0
+        if not report("ocr", 0, len(work_items), "Starting OCR on visual assets"):
+            return extraction, True
+        stopped = False
         with TemporaryDirectory(prefix="docintel-ocr-") as temporary_directory:
             temporary_root = Path(temporary_directory)
             for index, block in enumerate(extraction.blocks):
                 asset = assets.get(block.asset_id or "")
                 encoded = asset.get("data_base64") if asset else None
-                if (
-                    block.kind not in {"image", "visual", "composite"}
-                    or not isinstance(encoded, str)
-                    or not encoded
-                ):
+                if index not in {item[0] for item in work_items} or not isinstance(encoded, str) or not encoded:
                     updated_blocks.append(block)
                     continue
 
@@ -153,9 +188,17 @@ class DocumentIntelligenceManager:
                         f"OCR could not process visual asset '{block.asset_id}': {exc}"
                     )
                     updated_blocks.append(block)
+                completed += 1
+                if not report("ocr", completed, len(work_items), block.block_id):
+                    stopped = True
+                    break
+
+            if stopped:
+                completed_ids = {item.block_id for item in updated_blocks}
+                updated_blocks.extend(item for item in extraction.blocks if item.block_id not in completed_ids)
 
         return replace(
             extraction,
             blocks=tuple(updated_blocks),
             warnings=tuple(warnings),
-        )
+        ), stopped
