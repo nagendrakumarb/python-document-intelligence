@@ -228,3 +228,37 @@ def test_checkpoint_resume_preserves_interleaved_block_order(tmp_path) -> None:
     ]
     assert image_observations == ["IMAGE 1", "IMAGE 2"]
     assert engine.calls == 2
+
+
+def test_manager_reextracts_when_checkpoint_source_changes(tmp_path) -> None:
+    source = tmp_path / "source.png"
+    source.write_bytes(b"original source")
+    checkpoint = tmp_path / "source.checkpoint.json"
+    extraction = ExtractionResult(
+        metadata=DocumentMetadata(
+            source_path=str(source),
+            filename=source.name,
+            extension=".png",
+            size_bytes=len(source.read_bytes()),
+        ),
+        content_type="png",
+    )
+
+    class CountingBackend(FakeBackend):
+        def __init__(self, result: ExtractionResult) -> None:
+            super().__init__(result)
+            self.calls = 0
+
+        def extract(self, source_path: str | Path) -> ExtractionResult:
+            self.calls += 1
+            return self.result
+
+    backend = CountingBackend(extraction)
+    manager = DocumentIntelligenceManager(extraction_service=backend)
+    manager.analyze(str(source), checkpoint_path=checkpoint)
+    assert backend.calls == 1
+
+    source.write_bytes(b"changed source bytes")
+    manager.analyze(str(source), checkpoint_path=checkpoint)
+
+    assert backend.calls == 2
