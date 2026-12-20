@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from collections.abc import Callable
 
 from docintel.core import DocumentIntelligence
 from docintel.errors import ExtractionError
