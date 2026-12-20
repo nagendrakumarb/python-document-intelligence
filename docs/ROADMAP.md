@@ -31,10 +31,10 @@
 - [x] Record the evidence-based decision: retain the existing optional preprocessing capabilities, but do not enable deskew or combined preprocessing as universal defaults; no specialist engine selection is justified by this corpus.
 
 - [x] Add a real-Docling DOCX integration test proving OCR observations remain attached to their originating picture while surrounding prose and captions remain separate and ordered.
-- [x] Validate actual EasyOCR output on mixed visual-plus-text material: the real DOCX integration test extracts an embedded diagram, recognizes its printed label and number, and verifies observations remain attached to the originating image while surrounding prose stays separate and ordered (GitHub Actions run 50609501761).
+- [x] Validate actual EasyOCR output on mixed visual-plus-text material: the real DOCX integration test extracts an embedded diagram, recognizes its printed label and number, and verifies observations remain attached to the originating image while surrounding prose stays separate and ordered (GitHub Actions runs 50609501761 and 50611154031).
 - [ ] Broader multilingual-script, handwriting and difficult real-scan accuracy validation remains open; the current measured corpus is synthetic English print and must not be treated as production accuracy evidence.
 - [x] Add conservative OCR confidence bands and explicit human-review flags; raw engine scores are not represented as calibrated probabilities.
-- [x] Add optional manager-level OCR orchestration that attaches observations to the originating visual block, preserves the source asset and emits warnings on expected OCR failures; unit tests, adapter-contract tests and Ruff passed in GitHub Actions run 50611154031.
+- [x] Add optional manager-level OCR orchestration that attaches observations to the originating visual block, preserves the source asset and emits warnings on expected OCR failures; unit tests, adapter-contract tests, Ruff, real EasyOCR and real-Docling integration jobs passed in GitHub Actions run 50611154031.
 - [x] Add a typed, versioned JSON bridge for direct CSnakes calls, exposing capabilities, extraction results, processing decisions and structured errors; API/HTTP functionality is not part of this bridge.
 
 ## Required production gate — CSnakes + local Creator (before Set 4)
