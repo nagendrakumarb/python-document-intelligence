@@ -10,9 +10,9 @@ class FakeConverter:
 
     def convert(self, _path, progress_callback=None):
         if progress_callback is not None:
-            progress_callback(SimpleNamespace(
-                completed_pages=1, total_pages=3, page_no=1, success=True
-            ))
+            progress_callback(type("PageCompletedProgress", (), {
+                "completed_pages": 1, "total_pages": 3, "page_no": 1, "success": True
+            })())
         return SimpleNamespace(document=self.document, errors=[])
 
 
