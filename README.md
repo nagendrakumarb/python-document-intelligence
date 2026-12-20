@@ -26,8 +26,8 @@ The project reuses mature document-processing technology rather than rebuilding 
 
 - **Python library** — reusable functionality for Python applications.
 - **CLI** — independent terminal interface.
-- **REST API** — optional independent HTTP interface.
-- **CSnakes** — direct in-process Python integration for local .NET applications.
+- **REST API** — a possible future access surface; API implementation is currently deferred.
+- **CSnakes** — direct in-process Python integration for local .NET applications; this is the active integration priority.
 
 A .NET application can call the same Python core in-process through CSnakes. An HTTP server or cloud hosting is not required.
 
@@ -86,8 +86,10 @@ Docling's first conversion may download model artifacts. Models can be pre-cache
 
 - **Set 1 — Document structure and context preservation:** complete.
 - **Set 2 — Real document-format coverage:** complete. The latest standard test/Ruff and real-Docling integration jobs both passed.
-- **Set 3 — OCR, image intelligence and accuracy:** underway. Existing optional EasyOCR and OpenCV adapters are being evaluated; neither is selected as a universal default. Benchmark evidence will guide any changes.
+- **Set 3 — OCR, image intelligence and accuracy:** core implementation and current-scope CI validation complete. The synthetic benchmark and real mixed-DOCX EasyOCR integration test pass; multilingual and difficult real-scan accuracy remain explicitly unvalidated.
 - Docling is the default service backend; legacy extractors remain explicit comparison-only.
+- The real mixed-document OCR integration test passed in GitHub Actions run `50609501761`. This verifies the OCR path and preservation of visual/text context, not broad multilingual or production accuracy.
+- API implementation and hosting are deferred. The immediate integration target is direct in-process CSnakes use from local Creator.
 - Native Docling data, normalized table cells, image assets, hierarchy and available provenance are preserved. Missing importer metadata is not fabricated.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
