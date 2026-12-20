@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 import platform
+from dataclasses import asdict
 from typing import Any
 
 import docintel
 from docintel.errors import DocumentIntelligenceError
+from docintel.manager import DocumentIntelligenceManager
+from docintel.ocr import EasyOCREngine, OCRManager
 
 
 BRIDGE_VERSION = "1"
@@ -38,9 +41,13 @@ def extract_document_json(source_path: str) -> str:
     actionable messages without parsing Python exception text.
     """
     try:
-        result = docintel.DocumentIntelligence().extract(source_path)
+        analysis = DocumentIntelligenceManager(
+            ocr_manager=OCRManager(EasyOCREngine(languages=("en",)))
+        ).analyze(source_path)
+        result = analysis.extraction
         result_payload = result.to_dict()
         result_payload["full_text"] = result.full_text
+        result_payload["processing_plan"] = asdict(analysis.processing_plan)
         payload: dict[str, Any] = {
             "success": True,
             "bridge_version": BRIDGE_VERSION,
