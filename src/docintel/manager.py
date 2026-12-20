@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from docintel.core import DocumentIntelligence
+from docintel.errors import ExtractionError
 from docintel.models import (
     ContentBlock,
     DocumentAnalysis,
@@ -147,7 +148,7 @@ class DocumentIntelligenceManager:
                     image_path.write_bytes(base64.b64decode(encoded, validate=True))
                     enriched, _ocr_result = ocr_manager.recognize_block(block, image_path)
                     updated_blocks.append(enriched)
-                except Exception as exc:
+                except (ExtractionError, OSError, ValueError) as exc:
                     warnings.append(
                         f"OCR could not process visual asset '{block.asset_id}': {exc}"
                     )
