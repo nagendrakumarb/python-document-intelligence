@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from docintel.checkpoint import extraction_from_dict, load_checkpoint, save_checkpoint
 from docintel.core import DocumentIntelligence
 from docintel.errors import ExtractionError
 from docintel.models import (
@@ -95,6 +96,7 @@ class DocumentIntelligenceManager:
         self,
         source_path: str,
         progress_callback: Callable[[dict[str, object]], bool | None] | None = None,
+        checkpoint_path: str | Path | None = None,
     ) -> DocumentAnalysis:
         """Analyze a document and report only genuine processing boundaries.
 
@@ -114,11 +116,27 @@ class DocumentIntelligenceManager:
                 event["detail"] = detail
             return progress_callback(event) is not False
 
-        report("document_extraction", detail="Docling extraction; granular progress is unavailable.")
-        extraction = self.extraction_service.extract(source_path)
+        checkpoint = (
+            load_checkpoint(checkpoint_path, source_path)
+            if checkpoint_path is not None
+            else None
+        )
+        completed_ocr_ids = set(
+            checkpoint.get("completed_ocr_block_ids", ()) if checkpoint else ()
+        )
+        if checkpoint is not None:
+            extraction = extraction_from_dict(checkpoint["extraction"])
+            report("checkpoint_restored", 1, 1, "Resuming from saved extraction.")
+        else:
+            report("document_extraction", detail="Docling extraction; granular progress is unavailable.")
+            extraction = self.extraction_service.extract(source_path)
+            if checkpoint_path is not None:
+                save_checkpoint(checkpoint_path, source_path, extraction.to_dict())
         stopped = not report("document_extraction_complete", 1, 1)
         if not stopped and self.ocr_manager is not None:
-            extraction, stopped = self._attach_image_observations(extraction, report)
+            extraction, stopped = self._attach_image_observations(
+                extraction, report, checkpoint_path, source_path, completed_ocr_ids
+            )
         if stopped:
             extraction = replace(
                 extraction,
@@ -144,6 +162,9 @@ class DocumentIntelligenceManager:
         self,
         extraction: ExtractionResult,
         report: Callable[[str, int | None, int | None, str | None], bool],
+        checkpoint_path: str | Path | None,
+        source_path: str,
+        completed_ocr_ids: set[str],
     ) -> tuple[ExtractionResult, bool]:
         ocr_manager = self.ocr_manager
         if ocr_manager is None:
@@ -163,13 +184,19 @@ class DocumentIntelligenceManager:
             and isinstance((assets.get(block.asset_id or "") or {}).get("data_base64"), str)
             and bool((assets.get(block.asset_id or "") or {}).get("data_base64"))
         ]
-        completed = 0
-        if not report("ocr", 0, len(work_items), "Starting OCR on visual assets"):
+        total = len(work_items)
+        completed = len(completed_ocr_ids.intersection(
+            block.block_id for _, block in work_items
+        ))
+        if not report("ocr", completed, total, "Continuing OCR from checkpoint"):
             return extraction, True
         stopped = False
         with TemporaryDirectory(prefix="docintel-ocr-") as temporary_directory:
             temporary_root = Path(temporary_directory)
             for index, block in enumerate(extraction.blocks):
+                if block.block_id in completed_ocr_ids:
+                    updated_blocks.append(block)
+                    continue
                 asset = assets.get(block.asset_id or "")
                 encoded = asset.get("data_base64") if asset else None
                 if index not in {item[0] for item in work_items} or not isinstance(encoded, str) or not encoded:
@@ -189,7 +216,16 @@ class DocumentIntelligenceManager:
                     )
                     updated_blocks.append(block)
                 completed += 1
-                if not report("ocr", completed, len(work_items), block.block_id):
+                completed_ocr_ids.add(block.block_id)
+                if checkpoint_path is not None:
+                    current = replace(extraction, blocks=tuple(
+                        updated_blocks + list(extraction.blocks[index + 1:])
+                    ), warnings=tuple(warnings))
+                    save_checkpoint(
+                        checkpoint_path, source_path, current.to_dict(),
+                        sorted(completed_ocr_ids),
+                    )
+                if not report("ocr", completed, total, block.block_id):
                     stopped = True
                     break
 
