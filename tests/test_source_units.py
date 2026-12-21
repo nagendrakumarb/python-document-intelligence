@@ -398,3 +398,69 @@ def test_standalone_image_source_unit_preserves_original_visual(tmp_path: Path):
     assert unit.extraction.images[0]["data_base64"]
     assert unit.extraction.blocks[0].kind == "image"
     assert progress[-1]["stage"] == "source_unit_completed"
+
+
+
+def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Path):
+    from docintel.source_units import iter_pdf_content_block_units
+
+    source = tmp_path / "one-page.pdf"
+    document = fitz.open()
+    document.new_page()
+    document.save(source)
+    document.close()
+
+    metadata = DocumentMetadata(
+        source_path=str(source),
+        filename=source.name,
+        extension=".pdf",
+        size_bytes=source.stat().st_size,
+    )
+    text_one = ContentBlock(
+        block_id="question-1",
+        sequence=0,
+        kind="text",
+        source=SourceLocation(page_number=1, source_region="paragraph:1"),
+        text="1. First question?",
+    )
+    visual = ContentBlock(
+        block_id="diagram-1",
+        sequence=1,
+        kind="image",
+        source=SourceLocation(page_number=1, source_region="image:1"),
+        asset_id="diagram-1",
+    )
+    text_two = ContentBlock(
+        block_id="question-2",
+        sequence=2,
+        kind="text",
+        source=SourceLocation(page_number=1, source_region="paragraph:2"),
+        text="2. Second question?",
+    )
+    extraction = ExtractionResult(
+        metadata=metadata,
+        content_type="pdf",
+        text=(
+            ExtractedText("1. First question?", page_number=1),
+            ExtractedText("2. Second question?", page_number=1),
+        ),
+        images=({"id": "diagram-1", "data_base64": "aW1hZ2U="},),
+        blocks=(text_one, visual, text_two),
+        engine="fixture",
+    )
+
+    class OnePageBackend:
+        def extract_page(self, path, page_number):
+            return extraction
+
+    units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
+
+    assert [unit.location["block_id"] for unit in units] == [
+        "question-1", "diagram-1", "question-2"
+    ]
+    assert [unit.location["page_number"] for unit in units] == [1, 1, 1]
+    assert units[1].extraction.images == (
+        {"id": "diagram-1", "data_base64": "aW1hZ2U="},
+    )
+    assert units[0].extraction.text[0].text == "1. First question?"
+    assert units[2].extraction.text[0].text == "2. Second question?"
