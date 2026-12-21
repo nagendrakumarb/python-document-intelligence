@@ -120,13 +120,19 @@ unspecified rather than having their first row guessed as a header.
 
 ## Current status
 
-- **Set 1 — Document structure and context preservation:** complete.
-- **Set 2 — Real document-format coverage:** complete. The latest standard test/Ruff and real-Docling integration jobs both passed.
-- **Set 3 — OCR, image intelligence and accuracy:** the synthetic benchmark and real mixed-DOCX EasyOCR integration test are verified. Multilingual and difficult real-scan accuracy remain explicitly unvalidated. The manager-level OCR orchestration and confidence bridge passed unit tests, Ruff, real EasyOCR and Docling integration jobs in GitHub Actions run 50612173169.
-- Docling is the default service backend; legacy extractors remain explicit comparison-only.
-- The real mixed-document OCR integration test passed in GitHub Actions run `50609501761`. This verifies the OCR path and preservation of visual/text context, not broad multilingual or production accuracy.
-- API implementation and hosting are deferred. The immediate integration target is direct in-process CSnakes use from local Creator; the versioned Python bridge is implemented and its standard tests/Ruff checks passed in GitHub Actions run 50612173169.
-- Native Docling data, normalized table cells, image assets, hierarchy and available provenance are preserved. Missing importer metadata is not fabricated.
+- **Set 1 — Incremental processing engine:** complete. Bounded producer/handler queue, durable pending-task ledger, atomic per-record checkpoints, stable IDs and resume/replay behavior are implemented.
+- **Set 2 — Progressive source extraction:** complete for the registered adapters: PDF, DOCX, PPTX, XLSX/XLSM, CSV, TXT/Markdown and visual-first standalone images. A common dispatcher routes each source to its native unit boundary.
+- **Set 3 — Format-neutral interpretation:** complete baseline. Generic content records, relationships, semantic roles, section hierarchy and normalized table grids are available. Docling/CSV/Excel/Word/PowerPoint table data share a versioned cell-grid shape without guessed headers.
+- **OCR baseline:** EasyOCR, optional OpenCV preprocessing, visual-block attachment and conservative confidence/review assessments are implemented. Broader multilingual, handwriting and difficult real-scan accuracy validation remains open.
+- **Set 4 — CSnakes and Creator integration:** in progress. A generic checkpointed record pipeline and JSONL progress/completed-record bridge are implemented. Creator's import service now requests progressive events for PDF, DOCX, PPTX, XLSX/XLSM, CSV and text/Markdown; its JSONL reader uses a byte-offset tailer. The Python submodule pin and local Windows runtime acceptance remain pending.
+- **Set 5 — Production acceptance and release:** not complete. Large mixed-document, stop/resume/no-duplicate, Windows provisioning, packaging and final release acceptance remain.
+- **Deferred:** no HTTP server, REST API, Cloudflare hosting or Blazor WebAssembly/Python integration is active. ProfessionalHub's Blazor WebAssembly application remains Python-free.
+
+Latest verification evidence:
+- Python standard tests and Ruff passed on commit `59da8b5` (GitHub Actions run `50811682440`); its real Docling and OCR integration jobs were still running at the time of this update.
+- Real Docling, real EasyOCR and standard tests/Ruff passed together on commit `c1d81ae` (run `50811083462`).
+- Generic pipeline and CSnakes JSONL bridge tests passed with all Python CI jobs on commit `73e42e4` (run `50810628924`).
+- Creator restore, engine tests and application build passed on the ProfessionalHub integration branch (run `50811312825`). The Python submodule still needs to be advanced to the validated current core before end-to-end runtime acceptance.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
