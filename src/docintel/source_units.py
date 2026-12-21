@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import csv
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -350,3 +351,211 @@ def iter_excel_row_units(
                     })
     finally:
         workbook.close()
+
+
+def iter_word_block_units(
+    source_path: str | Path,
+    *,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Stream DOCX paragraphs and tables in document order, retaining inline images."""
+    try:
+        from docx import Document
+        from docx.table import Table
+        from docx.text.paragraph import Paragraph
+    except ImportError as exc:
+        raise ImportError(
+            "Progressive Word discovery requires the optional 'office' dependency."
+        ) from exc
+
+    path = Path(source_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Word source does not exist: {path}")
+    if path.suffix.lower() != ".docx":
+        raise ValueError("Progressive Word block discovery supports .docx.")
+    metadata = metadata_for(path)
+    document = Document(path)
+    body = document.element.body
+    unit_index = 0
+    for child in body.iterchildren():
+        if child.tag.endswith("}p"):
+            paragraph = Paragraph(child, document)
+            text = paragraph.text
+            image_assets: list[dict[str, Any]] = []
+            image_blocks: list[ContentBlock] = []
+            for image_index, blip in enumerate(child.xpath(".//a:blip")):
+                relationship_id = blip.get(
+                    "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+                )
+                if not relationship_id:
+                    continue
+                part = document.part.related_parts.get(relationship_id)
+                if part is None:
+                    continue
+                image_id = f"word-{unit_index}-image-{image_index}"
+                blob = part.blob
+                image_assets.append({
+                    "id": image_id,
+                    "mime_type": getattr(part, "content_type", None),
+                    "data_base64": base64.b64encode(blob).decode("ascii"),
+                })
+                image_blocks.append(ContentBlock(
+                    block_id=image_id,
+                    sequence=image_index + 1,
+                    kind="image",
+                    source=SourceLocation(source_region=f"paragraph:{unit_index}"),
+                    asset_id=image_id,
+                    attributes={"relationship_id": relationship_id},
+                ))
+            blocks = [ContentBlock(
+                block_id=f"word-paragraph-{unit_index}",
+                sequence=0,
+                kind="text" if text else "visual",
+                source=SourceLocation(source_region=f"paragraph:{unit_index}"),
+                text=text or None,
+                child_block_ids=tuple(block.block_id for block in image_blocks),
+            ), *image_blocks]
+            extraction = ExtractionResult(
+                metadata=metadata,
+                content_type="docx",
+                text=(ExtractedText(text=text, source_region=f"paragraph:{unit_index}"),) if text else (),
+                images=tuple(image_assets),
+                blocks=tuple(blocks),
+                engine="python_docx_stream",
+            )
+            location = {"paragraph_index": unit_index}
+        elif child.tag.endswith("}tbl"):
+            table = Table(child, document)
+            rows = [[cell.text for cell in row.cells] for row in table.rows]
+            text = "\\n".join(" | ".join(row) for row in rows)
+            region = f"table:{unit_index}"
+            block = ContentBlock(
+                block_id=f"word-table-{unit_index}",
+                sequence=0,
+                kind="table",
+                source=SourceLocation(source_region=region),
+                text=text,
+                attributes={"rows": rows},
+            )
+            extraction = ExtractionResult(
+                metadata=metadata,
+                content_type="docx",
+                text=(ExtractedText(text=text, source_region=region),) if text else (),
+                tables=({"id": block.block_id, "rows": rows},),
+                blocks=(block,),
+                engine="python_docx_stream",
+            )
+            location = {"table_index": unit_index}
+        else:
+            continue
+        yield SourceUnit(
+            unit_id=f"docx:block:{unit_index}",
+            index=unit_index,
+            source_kind="word_block",
+            location=location,
+            extraction=extraction,
+        )
+        unit_index += 1
+        if progress_callback is not None:
+            progress_callback({
+                "stage": "source_unit_completed",
+                "completed": unit_index,
+                "detail": f"Word block {unit_index} read",
+            })
+
+
+def iter_powerpoint_slide_units(
+    source_path: str | Path,
+    *,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Read one PPTX slide at a time, preserving ordered text, tables and images."""
+    try:
+        from pptx import Presentation
+        from pptx.enum.shapes import MSO_SHAPE_TYPE
+    except ImportError as exc:
+        raise ImportError(
+            "Progressive PowerPoint discovery requires the optional 'office' dependency."
+        ) from exc
+
+    path = Path(source_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"PowerPoint source does not exist: {path}")
+    if path.suffix.lower() != ".pptx":
+        raise ValueError("Progressive PowerPoint slide discovery supports .pptx.")
+    metadata = metadata_for(path)
+    presentation = Presentation(path)
+    for slide_index, slide in enumerate(presentation.slides):
+        text_parts: list[str] = []
+        tables: list[dict[str, Any]] = []
+        images: list[dict[str, Any]] = []
+        blocks: list[ContentBlock] = []
+        for shape_index, shape in enumerate(slide.shapes):
+            shape_id = f"pptx-slide-{slide_index + 1}-shape-{shape_index}"
+            if getattr(shape, "has_text_frame", False) and shape.text.strip():
+                text_parts.append(shape.text)
+                blocks.append(ContentBlock(
+                    block_id=shape_id,
+                    sequence=shape_index,
+                    kind="text",
+                    source=SourceLocation(source_region=f"slide:{slide_index + 1}"),
+                    text=shape.text,
+                    attributes={"shape_type": str(shape.shape_type)},
+                ))
+            if getattr(shape, "has_table", False):
+                rows = [
+                    [cell.text for cell in row.cells]
+                    for row in shape.table.rows
+                ]
+                tables.append({"id": shape_id, "rows": rows})
+                table_text = "\\n".join(" | ".join(row) for row in rows)
+                blocks.append(ContentBlock(
+                    block_id=f"{shape_id}-table",
+                    sequence=shape_index,
+                    kind="table",
+                    source=SourceLocation(source_region=f"slide:{slide_index + 1}"),
+                    text=table_text,
+                    attributes={"rows": rows},
+                ))
+                text_parts.append(table_text)
+            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                image_id = f"{shape_id}-image"
+                image = shape.image
+                images.append({
+                    "id": image_id,
+                    "mime_type": image.content_type,
+                    "data_base64": base64.b64encode(image.blob).decode("ascii"),
+                })
+                blocks.append(ContentBlock(
+                    block_id=image_id,
+                    sequence=shape_index,
+                    kind="image",
+                    source=SourceLocation(source_region=f"slide:{slide_index + 1}"),
+                    asset_id=image_id,
+                    attributes={"filename": image.filename},
+                ))
+        full_text = "\\n".join(text_parts)
+        region = f"slide:{slide_index + 1}"
+        extraction = ExtractionResult(
+            metadata=metadata,
+            content_type="pptx",
+            text=(ExtractedText(text=full_text, source_region=region),) if full_text else (),
+            tables=tuple(tables),
+            images=tuple(images),
+            blocks=tuple(blocks),
+            engine="python_pptx_stream",
+        )
+        yield SourceUnit(
+            unit_id=f"pptx:slide:{slide_index + 1}",
+            index=slide_index,
+            source_kind="powerpoint_slide",
+            location={"slide_number": slide_index + 1},
+            extraction=extraction,
+        )
+        if progress_callback is not None:
+            progress_callback({
+                "stage": "source_unit_completed",
+                "completed": slide_index + 1,
+                "total": len(presentation.slides),
+                "detail": f"PowerPoint slide {slide_index + 1} read",
+            })
