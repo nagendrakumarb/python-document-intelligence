@@ -15,8 +15,8 @@ from docintel.source_units import (
     iter_pdf_page_units,
     iter_pdf_record_tasks,
     iter_powerpoint_slide_units,
-    iter_word_block_units,
     iter_text_chunk_units,
+    iter_word_block_units,
 )
 
 
