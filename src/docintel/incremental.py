@@ -50,6 +50,7 @@ async def run_pdf_record_pipeline(
             yield task
         for task in assembler.flush():
             yield task
+        checkpoint.save_pending_record(assembler.pending_state())
 
     return await run_record_pipeline(
         producer,
