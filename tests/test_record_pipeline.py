@@ -129,3 +129,57 @@ def test_synchronous_handler_does_not_block_producer():
 
     results = asyncio.run(scenario())
     assert [item["id"] for item in results] == ["r1", "r2"]
+
+
+def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commit():
+    checkpoint = MemoryCheckpoint()
+    second_task_enqueued = asyncio.Event()
+    first_record_committed = asyncio.Event()
+    handled: list[str] = []
+
+    async def producer():
+        yield RecordTask("r1", ("u1",), {"raw": "one"}, 1)
+        yield RecordTask("r2", ("u2",), {"raw": "two"}, 2)
+        second_task_enqueued.set()
+        await asyncio.Event().wait()
+
+    async def handler(task):
+        handled.append(task.record_id)
+        if task.record_id == "r1":
+            first_record_committed.set()
+        return {"id": task.record_id, "value": task.payload["raw"]}
+
+    async def interrupted_run():
+        pipeline = asyncio.create_task(
+            run_record_pipeline(
+                producer, handler, checkpoint=checkpoint, queue_capacity=1
+            )
+        )
+        await first_record_committed.wait()
+        await second_task_enqueued.wait()
+        # r1 is committed; r2 is durably queued but not yet handled.
+        pipeline.cancel()
+        try:
+            await pipeline
+        except asyncio.CancelledError:
+            pass
+
+    asyncio.run(interrupted_run())
+
+    assert [item[0] for item in checkpoint.commits] == ["r1"]
+    assert [item["record_id"] for item in checkpoint.pending_tasks] == ["r2"]
+
+    async def resumed_producer():
+        if False:
+            yield RecordTask("unused", (), {}, 0)
+
+    resumed = asyncio.run(
+        run_record_pipeline(
+            resumed_producer, handler, checkpoint=checkpoint, queue_capacity=1
+        )
+    )
+
+    assert [item["id"] for item in resumed] == ["r2"]
+    assert handled == ["r1", "r2"]
+    assert [item[0] for item in checkpoint.commits] == ["r1", "r2"]
+    assert checkpoint.pending_tasks == []
