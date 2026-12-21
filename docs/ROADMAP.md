@@ -43,7 +43,7 @@ Deliver a local-first, format-neutral Document Intelligence Layer. It must prese
 - [x] Replace repeated whole-file JSONL polling with a byte-offset tailer; retain incomplete UTF-8/JSONL fragments between polls.
 - [x] Keep the Creator import review and user-approval workflow; progress summaries appear while processing, and the full editable review opens when extraction completes.
 - [x] Creator restore, engine tests and application build pass on the current integration branch (run 50811312825).
-- [ ] Pin the latest fully green Python Document Intelligence commit in the ProfessionalHub submodule and rerun Creator CI.
+- [x] Pin the fully green Python Document Intelligence core in the ProfessionalHub submodule and pass Creator restore, Engine tests and application build (run 50812191559).
 - [ ] Verify first-use CSnakes provisioning and actual document import in the local Windows Creator application.
 
 **Known progressive-path boundaries:** standalone image files retain the existing OCR-first extraction path. Legacy binary DOC/XLS and other formats without a progressive adapter retain the established extraction fallback. DOCX/PPTX inline images are preserved with their source context; per-image OCR in those progressive adapters remains a follow-up validation item.
