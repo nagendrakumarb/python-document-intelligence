@@ -151,6 +151,7 @@ class ContentInterpreter:
 
         records: list[ContentRecord] = []
         section_stack: list[dict[str, object]] = []
+        root_title_block_id: str | None = None
         for component in sorted(components.values(), key=lambda items: items[0].sequence):
             component_ids = {block.block_id for block in component}
             relationships = tuple(
@@ -217,7 +218,8 @@ class ContentInterpreter:
                 )
                 if heading_role == "title":
                     section_stack.clear()
-                    level = 0
+                    root_title_block_id = heading_block.block_id
+                    level = 1
                 else:
                     explicit_level = (
                         heading_block.attributes.get("heading_level")
@@ -229,7 +231,11 @@ class ContentInterpreter:
                         if isinstance(explicit_level, int) and explicit_level > 0
                         else 1
                     )
-                    while section_stack and int(section_stack[-1]["level"]) >= level:
+                    while (
+                        section_stack
+                        and section_stack[-1]["block_id"] != root_title_block_id
+                        and int(section_stack[-1]["level"]) >= level
+                    ):
                         section_stack.pop()
                 heading_text = (heading_block.text or "").strip()
                 if heading_text:
