@@ -6,6 +6,7 @@ from docintel.manager import (
     ContextualProcessingManager,
     DocumentIntelligenceManager,
 )
+from docintel.source_units import SourceUnit, iter_document_source_units
 from docintel.models import (
     ContentBlock,
     ContentRecord,
@@ -35,6 +36,8 @@ __all__ = [
     "ProcessingDecision",
     "ProcessingPlan",
     "SourceLocation",
+    "SourceUnit",
+    "iter_document_source_units",
     "TextObservation",
 ]
 __version__ = "0.1.0"
