@@ -6,12 +6,25 @@ from docintel.models import (
     ExtractionResult,
     SourceLocation,
 )
-from docintel.question_detection import detect_question_boundaries, finalize_question_record
+from docintel.question_detection import (
+    detect_question_boundaries,
+    finalize_question_record,
+)
 from docintel.record_assembler import IncrementalRecordAssembler
 from docintel.source_units import SourceUnit
 
 
-def _unit(\n    index: int,\n    text: str = "",\n    *,\n    kind: str = "text",\n    asset: str | None = None,\n    page_number: int | None = None,\n) -> SourceUnit:\n    page = page_number if page_number is not None else 1 + index // 3\n    block = ContentBlock(\n        block_id=f"block-{index}",
+def _unit(
+    index: int,
+    text: str = "",
+    *,
+    kind: str = "text",
+    asset: str | None = None,
+    page_number: int | None = None,
+) -> SourceUnit:
+    page = page_number if page_number is not None else 1 + index // 3
+    block = ContentBlock(
+        block_id=f"block-{index}",
         sequence=0,
         kind=kind,
         source=SourceLocation(page_number=page, source_region=f"block:{index}"),
@@ -40,7 +53,7 @@ def _unit(\n    index: int,\n    text: str = "",\n    *,\n    kind: str = "text"
 def test_multiple_questions_are_emitted_when_following_start_confirms_boundary():
     units = (
         _unit(0, "1. What is the first question?"),
-        _unit(1, "A) First\nB) Second\nCorrect answer: A\nExplanation: because"),
+        _unit(1, "A) First\\nB) Second\\nCorrect answer: A\\nExplanation: because"),
         _unit(2, "2. What is the second question?"),
     )
     assembler = IncrementalRecordAssembler(detect_question_boundaries)
@@ -62,7 +75,7 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
     units = (
         _unit(0, "Question 1: Identify the object shown."),
         _unit(1, kind="image", asset="diagram-1"),
-        _unit(2, "Choose one option.\nA) Circle\nB) Square", page_number=2),
+        _unit(2, "Choose one option.\\nA) Circle\\nB) Square", page_number=2),
         _unit(3, "Question 2: Next question."),
     )
     assembler = IncrementalRecordAssembler(detect_question_boundaries)
@@ -80,7 +93,7 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
 def test_option_labels_do_not_create_question_boundaries():
     units = (
         _unit(0, "1. Select the correct statement."),
-        _unit(1, "A) First option\nB) Second option\nC) Third option\nD) Fourth option"),
+        _unit(1, "A) First option\\nB) Second option\\nC) Third option\\nD) Fourth option"),
     )
     assembler = IncrementalRecordAssembler(detect_question_boundaries)
     for unit in units:
@@ -102,16 +115,13 @@ def test_ambiguous_missing_options_and_answer_are_flagged_for_review():
 
 def test_record_id_is_stable_for_same_source_and_start_unit():
     units = (_unit(0, "1. First?"), _unit(1, "2. Second?"))
-    first = detect_question_boundaries(units)[0].record_id
-    second = detect_question_boundaries(units)[0].record_id
-    assert first == second
-
+    assert detect_question_boundaries(units)[0].record_id == detect_question_boundaries(units)[0].record_id
 
 
 def test_final_question_is_emitted_only_on_explicit_end_of_document_flush():
     units = (
         _unit(0, "1. Final question?"),
-        _unit(1, "A) Yes\nB) No\nCorrect answer: A"),
+        _unit(1, "A) Yes\\nB) No\\nCorrect answer: A"),
     )
     assembler = IncrementalRecordAssembler(
         detect_question_boundaries,
