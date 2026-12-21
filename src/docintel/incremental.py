@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from docintel.docling_backend import DoclingBackend
-from docintel.record_assembler import BoundaryDetector, IncrementalRecordAssembler, BoundaryFinalizer
+from docintel.record_assembler import (\n    BoundaryDetector,\n    BoundaryFinalizer,\n    IncrementalRecordAssembler,\n)
 from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_pipeline import RecordHandler, RecordPublisher, run_record_pipeline
 from docintel.source_units import iter_pdf_record_tasks
