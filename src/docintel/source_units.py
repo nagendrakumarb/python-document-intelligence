@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
 
 from docintel.docling_backend import DoclingBackend
 from docintel.models import ExtractionResult
@@ -89,3 +91,42 @@ def iter_pdf_page_units(
                 "total": total_pages,
                 "detail": f"PDF page {page_number} extracted",
             })
+
+
+
+def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
+    """Read one item from a blocking iterator without leaking StopIteration."""
+    try:
+        return next(iterator)
+    except StopIteration:
+        return None
+
+
+async def iter_pdf_record_tasks(
+    source_path: str | Path,
+    assembler: Any,
+    *,
+    backend: DoclingBackend | None = None,
+    start_page: int = 1,
+    completed_unit_ids: frozenset[str] = frozenset(),
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+):
+    """Yield complete logical records while PDF pages are extracted in a worker.
+
+    Page conversion runs off the event loop so the record handler can continue
+    processing already discovered tasks. Incomplete trailing records remain in
+    the assembler and are never dispatched merely because the PDF ended.
+    """
+    iterator = iter_pdf_page_units(
+        source_path,
+        backend=backend,
+        start_page=start_page,
+        completed_unit_ids=completed_unit_ids,
+        progress_callback=progress_callback,
+    )
+    while True:
+        unit = await asyncio.to_thread(_next_or_end, iterator)
+        if unit is None:
+            break
+        for task in assembler.add(unit):
+            yield task
