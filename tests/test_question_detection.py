@@ -113,9 +113,15 @@ def test_ambiguous_missing_options_and_answer_are_flagged_for_review():
     assert "No explicit answer marker was identified." in completed[0].payload["review_reasons"]
 
 
-def test_record_id_is_stable_for_same_source_and_start_unit():
-    units = (_unit(0, "1. First?"), _unit(1, "2. Second?"))
-    assert detect_question_boundaries(units)[0].record_id == detect_question_boundaries(units)[0].record_id
+def test_record_id_is_stable_when_earlier_questions_are_already_consumed():
+    units = (
+        _unit(0, "1. First?"),
+        _unit(1, "2. Second?"),
+        _unit(2, "3. Third?"),
+    )
+    whole_stream = detect_question_boundaries(units)
+    isolated_stream = detect_question_boundaries(units[1:])
+    assert whole_stream[1].record_id == isolated_stream[0].record_id
 
 
 def test_final_question_is_emitted_only_on_explicit_end_of_document_flush():
