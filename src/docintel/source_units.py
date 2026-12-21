@@ -261,7 +261,7 @@ def iter_pdf_content_block_units(
 
 
 _QUESTION_MARKER_LINE = re.compile(
-    r"^\s*(?:(?:question|q)\s*)?\d{1,4}\s*[.)/:\-]\s*",
+    r"^\s*(?:(?:question|q)\s*\d{1,4}(?:\s*[.)/:\-]\s*|\s+|$)|\d{1,4}\s*[.)/:\-]\s*)",
     re.IGNORECASE,
 )
 
