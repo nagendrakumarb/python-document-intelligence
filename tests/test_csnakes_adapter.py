@@ -116,12 +116,27 @@ def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
 
 
 def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path) -> None:
+    from docintel.record_checkpoint import RecordCheckpointStore
+
+    source_path = tmp_path / "sample.pdf"
+    source_path.write_bytes(b"pdf-source")
+    checkpoint_path = tmp_path / "checkpoint.json"
+    initial = RecordCheckpointStore(checkpoint_path, source_path)
+    initial.commit_record(
+        "question-old",
+        ["pdf:1"],
+        {"record_type": "question", "text": "Previously completed?"},
+        1,
+    )
+
     async def fake_pipeline(source_path, checkpoint_path, handler, **kwargs):
-        record = {"record_id": "question-1", "record_type": "question", "text": "First?"}
+        record = {"record_id": "question-new", "record_type": "question", "text": "Newly completed?"}
+        store = RecordCheckpointStore(checkpoint_path, source_path)
+        store.commit_record("question-new", ["pdf:2"], record, 2)
         kwargs["publish"](record)
         kwargs["progress_callback"]({
             "stage": "source_unit_completed",
-            "completed": 1,
+            "completed": 2,
             "total": 2,
         })
         return [record]
@@ -134,17 +149,21 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
     progress_path = tmp_path / "events.jsonl"
     result = json.loads(
         csnakes_adapter.extract_questions_jsonl_with_progress(
-            "sample.pdf",
+            str(source_path),
             str(progress_path),
             str(tmp_path / "stop"),
-            str(tmp_path / "checkpoint.json"),
+            str(checkpoint_path),
         )
     )
 
     events = [json.loads(line) for line in progress_path.read_text().splitlines()]
     assert result["success"] is True
     assert result["completed_this_run"] == 1
+    assert result["completed_total"] == 2
     assert "records" not in result
     assert events[0]["event"] == "record_completed"
-    assert events[0]["record"]["record_id"] == "question-1"
-    assert events[1]["event"] == "progress"
+    assert events[0]["restored"] is True
+    assert events[0]["record"]["record_id"] == "question-old"
+    assert events[1]["event"] == "record_completed"
+    assert events[1]["record"]["record_id"] == "question-new"
+    assert events[2]["event"] == "progress"
