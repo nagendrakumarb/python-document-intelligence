@@ -102,6 +102,7 @@ class ContentRecord:
     confidence: float | None = None
     requires_human_review: bool = False
     relationships: tuple[str, ...] = ()
+    semantic_roles: tuple[str, ...] = ()
     attributes: dict[str, Any] | None = None
 
 
