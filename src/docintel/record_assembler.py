@@ -21,6 +21,7 @@ class RecordBoundary:
 
     record_id: str
     payload: dict[str, Any]
+    consumed_unit_count: int
 
 
 BoundaryDetector = Callable[[tuple[SourceUnit, ...]], Iterable[RecordBoundary]]
@@ -66,10 +67,10 @@ class IncrementalRecordAssembler:
             boundaries = tuple(self._boundary_detector(snapshot))
             if not boundaries:
                 break
-            # The detector returns boundaries in source order. It must include
-            # the consumed unit count so cross-page records are unambiguous.
+            # The detector returns boundaries in source order and explicitly
+            # identifies how many leading source units belong to the record.
             boundary = boundaries[0]
-            consumed = boundary.payload.get("_consumed_unit_count")
+            consumed = boundary.consumed_unit_count
             if not isinstance(consumed, int) or not 1 <= consumed <= len(snapshot):
                 raise ValueError(
                     "Boundary payload must include a valid _consumed_unit_count."
@@ -80,10 +81,7 @@ class IncrementalRecordAssembler:
                 RecordTask(
                     record_id=boundary.record_id,
                     unit_ids=tuple(item.unit_id for item in consumed_units),
-                    payload={
-                        key: value for key, value in boundary.payload.items()
-                        if key != "_consumed_unit_count"
-                    },
+                    payload=boundary.payload,
                     next_unit_index=consumed_units[-1].index + 1,
                 )
             )
