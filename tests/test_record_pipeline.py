@@ -6,9 +6,21 @@ from docintel.record_pipeline import RecordTask, run_record_pipeline
 class MemoryCheckpoint:
     def __init__(self) -> None:
         self.commits: list[tuple[str, tuple[str, ...], dict, int]] = []
+        self.tasks: list[dict] = []
+
+    @property
+    def pending_tasks(self):
+        return tuple(self.tasks)
+
+    def enqueue_task(self, task):
+        if any(item["record_id"] == task["record_id"] for item in self.tasks):
+            return False
+        self.tasks.append(task)
+        return True
 
     def commit_record(self, record_id, unit_ids, payload, next_unit_index):
         self.commits.append((record_id, tuple(unit_ids), payload, next_unit_index))
+        self.tasks = [item for item in self.tasks if item["record_id"] != record_id]
 
 
 def test_producer_continues_while_handler_is_working_and_publishes_each_result():
