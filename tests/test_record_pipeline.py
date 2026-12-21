@@ -1,4 +1,5 @@
 import asyncio
+import threading
 
 from docintel.record_pipeline import RecordTask, run_record_pipeline
 
@@ -94,3 +95,37 @@ def test_pipeline_rejects_invalid_queue_capacity():
         assert "queue_capacity" in str(exc)
     else:
         raise AssertionError("Expected invalid queue capacity to fail")
+
+
+
+def test_synchronous_handler_does_not_block_producer():
+    handler_started = threading.Event()
+    release_handler = threading.Event()
+    producer_advanced = asyncio.Event()
+
+    async def producer():
+        yield RecordTask("r1", ("u1",), {"raw": "one"}, 1)
+        await producer_advanced.wait()
+        yield RecordTask("r2", ("u2",), {"raw": "two"}, 2)
+
+    def handler(task):
+        if task.record_id == "r1":
+            handler_started.set()
+            if not release_handler.wait(timeout=5):
+                raise TimeoutError("Test handler was not released.")
+        return {"id": task.record_id}
+
+    async def scenario():
+        pipeline = asyncio.create_task(
+            run_record_pipeline(producer, handler, queue_capacity=2)
+        )
+        await asyncio.to_thread(handler_started.wait, 5)
+        assert handler_started.is_set()
+        producer_advanced.set()
+        await asyncio.sleep(0)
+        assert not pipeline.done()
+        release_handler.set()
+        return await pipeline
+
+    results = asyncio.run(scenario())
+    assert [item["id"] for item in results] == ["r1", "r2"]
