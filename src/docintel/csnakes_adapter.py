@@ -124,7 +124,6 @@ def extract_questions_jsonl_with_progress(
                 "success": True,
                 "bridge_version": BRIDGE_VERSION,
                 "completed_this_run": len(records),
-                "records": records,
             },
             ensure_ascii=False,
         )
