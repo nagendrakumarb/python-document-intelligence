@@ -102,8 +102,20 @@ class DoclingBackend:
         )
         return self._converter
 
-    def extract(self, source_path: str | Path, progress_callback: Any = None) -> Any:
-        """Convert a local file, forwarding Docling's real progress events."""
+    def extract(
+        self,
+        source_path: str | Path,
+        progress_callback: Any = None,
+        page_range: tuple[int, int] | None = None,
+    ) -> Any:
+        """Convert a local file or a bounded PDF page range.
+
+        Docling page ranges are one-based and inclusive. Restricting a PDF
+        conversion to a page range is the first source-unit primitive for the
+        incremental pipeline; it avoids converting every page before work can
+        begin. Non-PDF formats are rejected rather than silently processed as
+        whole documents.
+        """
         from docintel.models import (
             ContentBlock,
             DocumentMetadata,
@@ -156,10 +168,19 @@ class DoclingBackend:
                     "detail": f"Docling conversion status: {getattr(getattr(event, 'status', None), 'value', getattr(event, 'status', 'complete'))}",
                 })
 
-        conversion = self._get_converter().convert(
-            str(path),
-            progress_callback=forward_progress if progress_callback is not None else None,
-        )
+        if page_range is not None:
+            if path.suffix.lower() != ".pdf":
+                raise ValueError("Page-range extraction is currently supported for PDF sources only.")
+            start_page, end_page = page_range
+            if start_page < 1 or end_page < start_page:
+                raise ValueError("page_range must contain one-based inclusive pages with end >= start.")
+
+        convert_options: dict[str, Any] = {
+            "progress_callback": forward_progress if progress_callback is not None else None,
+        }
+        if page_range is not None:
+            convert_options["page_range"] = page_range
+        conversion = self._get_converter().convert(str(path), **convert_options)
         document = conversion.document
         if document is None:
             errors = tuple(str(error) for error in getattr(conversion, "errors", ()) if error)
@@ -258,6 +279,22 @@ class DoclingBackend:
             engine="docling",
             blocks=tuple(blocks),
             native_document=native,
+        )
+
+
+    def extract_page(
+        self,
+        source_path: str | Path,
+        page_number: int,
+        progress_callback: Any = None,
+    ) -> Any:
+        """Extract one PDF page as a bounded source unit."""
+        if page_number < 1:
+            raise ValueError("page_number must be a one-based positive integer.")
+        return self.extract(
+            source_path,
+            progress_callback=progress_callback,
+            page_range=(page_number, page_number),
         )
 
 
