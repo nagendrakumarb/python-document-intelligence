@@ -157,17 +157,22 @@ async def run_document_question_pipeline(
         finalize_question_record,
     )
 
-    progressive_backend = backend
-    if progressive_backend is None and Path(source_path).suffix.lower() == ".pdf":
-        progressive_backend = DoclingBackend(
-            options=DoclingOptions(ocr_engine="easyocr", languages=("en",))
+    if Path(source_path).suffix.lower() == ".pdf":
+        return await run_pdf_question_pipeline(
+            source_path,
+            checkpoint_path,
+            handler,
+            backend=backend,
+            publish=publish,
+            progress_callback=progress_callback,
+            queue_capacity=queue_capacity,
         )
     return await run_document_record_pipeline(
         source_path,
         checkpoint_path,
         detect_question_boundaries,
         handler,
-        backend=progressive_backend,
+        backend=backend,
         publish=publish,
         progress_callback=progress_callback,
         queue_capacity=queue_capacity,
