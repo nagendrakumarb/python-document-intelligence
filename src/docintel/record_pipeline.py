@@ -25,7 +25,12 @@ class RecordTask:
 
 
 class RecordCheckpoint(Protocol):
-    """Minimal durable commit contract implemented by RecordCheckpointStore."""
+    """Durable queue and commit contract implemented by RecordCheckpointStore."""
+
+    @property
+    def pending_tasks(self) -> tuple[dict[str, Any], ...]: ...
+
+    def enqueue_task(self, task: dict[str, Any]) -> bool: ...
 
     def commit_record(
         self,
