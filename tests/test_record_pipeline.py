@@ -190,6 +190,6 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
     )
 
     assert [item["id"] for item in resumed] == ["r2"]
-    assert handled == ["r1", "r2"]
+    assert handled == ["r1", "r2", "r2"]  # Uncommitted r2 is safely retried after cancellation.
     assert [item[0] for item in checkpoint.commits] == ["r1", "r2"]
     assert not checkpoint.pending_tasks
