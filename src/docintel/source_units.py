@@ -100,6 +100,101 @@ def iter_pdf_page_units(
             })
 
 
+
+def iter_pdf_content_block_units(
+    source_path: str | Path,
+    *,
+    backend: DoclingBackend | None = None,
+    start_page: int = 1,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Yield ordered PDF content blocks as bounded units within each page.
+
+    Text, tables and visual blocks are dispatched separately while image assets
+    referenced by a block remain attached to that block's unit. Page and block
+    provenance are retained, allowing a boundary detector to identify several
+    records on one page or carry an unfinished record into the next page.
+    Pages without normalized blocks fall back to a single page unit so content
+    is never silently discarded.
+    """
+    for page_unit in iter_pdf_page_units(
+        source_path,
+        backend=backend,
+        start_page=start_page,
+        progress_callback=progress_callback,
+    ):
+        extraction = page_unit.extraction
+        if not extraction.blocks:
+            yield page_unit
+            continue
+
+        for block_index, block in enumerate(extraction.blocks):
+            related_ids = {
+                block.block_id,
+                block.asset_id,
+                *block.related_block_ids,
+                *block.child_block_ids,
+                *block.caption_block_ids,
+                *block.reference_block_ids,
+                *block.footnote_block_ids,
+            }
+            related_ids.discard(None)
+            selected_blocks = tuple(
+                candidate
+                for candidate in extraction.blocks
+                if candidate.block_id in related_ids
+                or candidate.parent_block_id == block.block_id
+            )
+            if block not in selected_blocks:
+                selected_blocks = (block, *selected_blocks)
+            asset_ids = {
+                candidate.asset_id or candidate.block_id
+                for candidate in selected_blocks
+                if candidate.kind in {"image", "visual"}
+            }
+            selected_images = tuple(
+                image for image in extraction.images
+                if image.get("id") in asset_ids
+            )
+            selected_tables = tuple(
+                table for table in extraction.tables
+                if table.get("id") in related_ids
+            )
+            text = block.text
+            text_segments = (
+                (ExtractedText(
+                    text=text,
+                    page_number=page_unit.location["page_number"],
+                    source_region=block.source.source_region,
+                ),)
+                if text
+                else ()
+            )
+            block_extraction = ExtractionResult(
+                metadata=extraction.metadata,
+                content_type=extraction.content_type,
+                text=text_segments,
+                tables=selected_tables,
+                images=selected_images,
+                warnings=extraction.warnings,
+                engine=extraction.engine,
+                blocks=selected_blocks,
+            )
+            yield SourceUnit(
+                unit_id=f"{page_unit.unit_id}:block:{block_index}",
+                index=(page_unit.index * 1_000_000) + block_index,
+                source_kind="pdf_content_block",
+                location={
+                    "page_number": page_unit.location["page_number"],
+                    "block_index": block_index,
+                    "block_id": block.block_id,
+                    "kind": block.kind,
+                    "bounding_box": block.source.bounding_box,
+                },
+                extraction=block_extraction,
+            )
+
+
 def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
     """Read one item from a blocking iterator without leaking StopIteration."""
     try:
