@@ -162,16 +162,16 @@ def test_interpreter_creates_source_traceable_records_without_domain_assumptions
     records = ContentInterpreter().interpret(context)
 
     assert [record.record_type for record in records] == [
-        "text_block",
-        "table",
+        "composite_group",
         "visual_group",
     ]
-    assert records[0].relationships == ("table-b",)
-    assert records[0].source_locations[0].page_number == 1
-    assert records[1].attributes["rows"][1][1] == "10"
-    assert records[2].confidence == 0.88
-    assert records[2].requires_human_review
-    assert records[2].attributes["asset_id"] == "image-c"
+    assert records[0].block_ids == ("paragraph-a", "table-b")
+    assert records[0].relationships == ()
+    assert [location.page_number for location in records[0].source_locations] == [1, 2]
+    assert records[0].attributes["member_blocks"][1]["attributes"]["rows"][1][1] == "10"
+    assert records[1].confidence == 0.88
+    assert records[1].requires_human_review
+    assert records[1].attributes["member_blocks"][0]["asset_id"] == "image-c"
 
 
 def test_document_analysis_exposes_interpreted_records(tmp_path) -> None:
@@ -184,3 +184,76 @@ def test_document_analysis_exposes_interpreted_records(tmp_path) -> None:
     assert len(analysis.records) == 1
     assert analysis.records[0].record_type == "text_block"
     assert analysis.records[0].block_ids == (analysis.context.blocks[0].block_id,)
+
+
+def test_interpreter_groups_explicit_caption_figure_and_text_relationships() -> None:
+    from docintel.manager import ContentInterpreter
+
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="paragraph-1",
+                sequence=0,
+                kind="text",
+                source=SourceLocation(page_number=1),
+                text="See the diagram below.",
+                related_block_ids=("figure-1",),
+            ),
+            ContentBlock(
+                block_id="figure-1",
+                sequence=1,
+                kind="image",
+                source=SourceLocation(page_number=1, source_region="figure"),
+                asset_id="asset-1",
+                caption_block_ids=("caption-1",),
+            ),
+            ContentBlock(
+                block_id="caption-1",
+                sequence=2,
+                kind="text",
+                source=SourceLocation(page_number=1, source_region="caption"),
+                text="Figure 1. System overview.",
+            ),
+            ContentBlock(
+                block_id="unrelated-note",
+                sequence=3,
+                kind="text",
+                source=SourceLocation(page_number=2),
+                text="An unrelated note.",
+            ),
+        ),
+    )
+
+    records = ContentInterpreter().interpret(context)
+
+    assert len(records) == 2
+    assert records[0].record_type == "composite_group"
+    assert records[0].block_ids == ("paragraph-1", "figure-1", "caption-1")
+    assert records[0].source_locations[0].page_number == 1
+    assert records[0].source_locations[2].source_region == "caption"
+    assert records[1].record_type == "text_block"
+    assert records[1].block_ids == ("unrelated-note",)
+
+
+def test_interpreter_flags_unresolved_relationships_for_review() -> None:
+    from docintel.manager import ContentInterpreter
+
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="orphan-caption",
+                sequence=0,
+                kind="text",
+                text="Figure caption",
+                related_block_ids=("missing-figure",),
+            ),
+        ),
+    )
+
+    record = ContentInterpreter().interpret(context)[0]
+
+    assert record.relationships == ("missing-figure",)
+    assert record.requires_human_review
+    assert record.attributes["unresolved_relationship_ids"] == ["missing-figure"]
