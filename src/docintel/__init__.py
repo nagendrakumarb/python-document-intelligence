@@ -38,8 +38,8 @@ __all__ = [
     "ProcessingPlan",
     "SourceLocation",
     "SourceUnit",
+    "TextObservation",
     "iter_document_source_units",
     "run_document_record_pipeline",
-    "TextObservation",
 ]
 __version__ = "0.1.0"
