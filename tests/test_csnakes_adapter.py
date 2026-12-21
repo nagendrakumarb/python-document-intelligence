@@ -129,7 +129,7 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
         1,
     )
 
-    async def fake_pipeline(source_path, checkpoint_path, handler, **kwargs):
+    async def fake_pipeline(source_path, checkpoint_path, boundary_detector, handler, **kwargs):
         record = {"record_id": "question-new", "record_type": "question", "text": "Newly completed?"}
         store = RecordCheckpointStore(checkpoint_path, source_path)
         store.commit_record("question-new", ["pdf:2"], record, 2)
@@ -142,7 +142,7 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
         return [record]
 
     monkeypatch.setattr(
-        "docintel.incremental.run_pdf_question_pipeline",
+        "docintel.incremental.run_document_question_pipeline",
         fake_pipeline,
         raising=False,
     )
