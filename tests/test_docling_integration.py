@@ -371,3 +371,26 @@ def test_mixed_visual_and_text_context_keeps_ocr_inside_its_picture_block(
         block.sequence for block in surrounding_text
     )
     assert picture_block.text_observations == ()
+
+
+
+def test_real_docling_extract_page_converts_only_the_requested_pdf_page(tmp_path: Path):
+    source = tmp_path / "three-page-range.pdf"
+    pdf = fitz.open()
+    for page_number in range(1, 4):
+        page = pdf.new_page(width=612, height=792)
+        page.insert_text((72, 100), f"Page marker {page_number}", fontsize=14)
+    pdf.save(source)
+    pdf.close()
+
+    result = DoclingBackend().extract_page(source, 2)
+
+    assert "Page marker 2" in result.full_text
+    assert "Page marker 1" not in result.full_text
+    assert "Page marker 3" not in result.full_text
+    matching = [
+        block for block in result.blocks
+        if block.text and "Page marker 2" in block.text
+    ]
+    assert matching
+    assert matching[0].source.page_number == 2
