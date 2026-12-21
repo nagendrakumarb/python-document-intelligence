@@ -87,6 +87,25 @@ class DocumentContext:
 
 
 @dataclass(frozen=True, slots=True)
+class ContentRecord:
+    """A format-neutral logical content unit interpreted from one or more blocks.
+
+    The record type is descriptive rather than format- or domain-specific:
+    examples include section, paragraph, table, figure, form_entry, question,
+    or unknown. A record may span pages and may retain several related blocks.
+    """
+
+    record_id: str
+    record_type: str
+    block_ids: tuple[str, ...]
+    source_locations: tuple[SourceLocation, ...] = ()
+    confidence: float | None = None
+    requires_human_review: bool = False
+    relationships: tuple[str, ...] = ()
+    attributes: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ProcessingDecision:
     """A proposed processing route for a block, with an auditable rationale."""
 
