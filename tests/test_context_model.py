@@ -368,3 +368,70 @@ def test_interpreter_preserves_parser_provided_semantic_roles() -> None:
         ("caption",),
     ]
     assert records[1].attributes["member_blocks"][0]["attributes"]["docling_label"] == "section_header"
+
+
+
+def test_interpreter_promotes_docling_table_grid_to_record_level() -> None:
+    from docintel.manager import ContentInterpreter
+
+    grid = {
+        "markdown": "| Name | Score |\\n|---|---|\\n| Ada | 10 |",
+        "cells": [
+            {"text": "Name", "start_row": 0, "start_col": 0, "column_header": True},
+            {"text": "Score", "start_row": 0, "start_col": 1, "column_header": True},
+            {"text": "Ada", "start_row": 1, "start_col": 0},
+            {"text": "10", "start_row": 1, "start_col": 1},
+        ],
+    }
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="table-1",
+                sequence=0,
+                kind="table",
+                source=SourceLocation(page_number=2, source_region="table:1"),
+                attributes={"table_structure": grid},
+            ),
+        ),
+    )
+
+    record = ContentInterpreter().interpret(context)[0]
+
+    assert record.record_type == "table"
+    assert record.attributes["tables"][0]["markdown"] == grid["markdown"]
+    assert record.attributes["member_blocks"][0]["attributes"]["table_structure"] == grid
+
+
+def test_interpreter_normalizes_csv_and_legacy_rows_without_guessing_headers() -> None:
+    from docintel.manager import ContentInterpreter
+
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="csv-row",
+                sequence=0,
+                kind="table",
+                attributes={"headers": ["Name", "Score"], "values": ["Ada", 10]},
+            ),
+            ContentBlock(
+                block_id="legacy-table",
+                sequence=1,
+                kind="table",
+                attributes={"rows": [["A", "B"], ["1", "2"]]},
+            ),
+        ),
+    )
+
+    records = ContentInterpreter().interpret(context)
+
+    csv_grid = records[0].attributes["tables"][0]
+    assert csv_grid["header_row_index"] == 0
+    assert csv_grid["rows"][0]["cells"][0]["is_column_header"] is True
+    assert csv_grid["rows"][1]["cells"][1]["text"] == "10"
+
+    legacy_grid = records[1].attributes["tables"][0]
+    assert legacy_grid["header_row_index"] is None
+    assert legacy_grid["rows"][0]["cells"][0]["is_column_header"] is None
+    assert legacy_grid["rows"][1]["cells"][1]["text"] == "2"

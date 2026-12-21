@@ -114,6 +114,55 @@ class ContentInterpreter:
         "unknown": "unknown",
     }
 
+    @staticmethod
+    def _normalize_table_structure(attributes: dict[str, object]) -> dict[str, object] | None:
+        """Expose a common cell grid without inventing header semantics."""
+        raw_rows = attributes.get("rows")
+        headers = attributes.get("headers")
+        values = attributes.get("values")
+        if isinstance(headers, list) and isinstance(values, list):
+            raw_rows = [headers, values]
+            header_row_index: int | None = 0
+        else:
+            header_row_index = None
+        if not isinstance(raw_rows, list):
+            return None
+
+        rows: list[dict[str, object]] = []
+        column_count = 0
+        for row_index, raw_row in enumerate(raw_rows):
+            if not isinstance(raw_row, (list, tuple)):
+                continue
+            cells: list[dict[str, object]] = []
+            for column_index, value in enumerate(raw_row):
+                cells.append({
+                    "text": "" if value is None else str(value),
+                    "row_index": row_index,
+                    "column_index": column_index,
+                    "row_span": 1,
+                    "column_span": 1,
+                    "is_column_header": (
+                        row_index == header_row_index
+                        if header_row_index is not None
+                        else None
+                    ),
+                    "is_row_header": None,
+                })
+            column_count = max(column_count, len(cells))
+            rows.append({"row_index": row_index, "cells": cells})
+        if not rows:
+            return None
+        return {
+            "schema_version": 1,
+            "row_count": len(rows),
+            "column_count": column_count,
+            "header_row_index": header_row_index,
+            "rows": rows,
+            "header_semantics": (
+                "source_columns" if header_row_index is not None else "unspecified"
+            ),
+        }
+
     def interpret(self, context: DocumentContext) -> tuple[ContentRecord, ...]:
         """Group explicitly related blocks while retaining complete source provenance."""
         blocks = sorted(context.blocks, key=lambda item: item.sequence)
@@ -244,18 +293,35 @@ class ContentInterpreter:
                         "title": heading_text,
                         "level": level,
                     })
-            attributes: dict[str, object] = {
-                "member_blocks": [
-                    {
-                        "block_id": block.block_id,
-                        "kind": block.kind,
-                        "text": block.text,
-                        "asset_id": block.asset_id,
-                        "attributes": block.attributes or {},
-                    }
-                    for block in component
-                ]
-            }
+            member_blocks: list[dict[str, object]] = []
+            interpreted_tables: list[dict[str, object]] = []
+            for block in component:
+                block_attributes = dict(block.attributes or {})
+                if block.kind == "table":
+                    table_structure = block_attributes.get("table_structure")
+                    if not isinstance(table_structure, dict):
+                        table_structure = self._normalize_table_structure(block_attributes)
+                    if table_structure is not None:
+                        block_attributes["table_structure"] = table_structure
+                        interpreted_tables.append({
+                            "block_id": block.block_id,
+                            "source": {
+                                "page_number": block.source.page_number,
+                                "sheet_name": block.source.sheet_name,
+                                "source_region": block.source.source_region,
+                            },
+                            **table_structure,
+                        })
+                member_blocks.append({
+                    "block_id": block.block_id,
+                    "kind": block.kind,
+                    "text": block.text,
+                    "asset_id": block.asset_id,
+                    "attributes": block_attributes,
+                })
+            attributes: dict[str, object] = {"member_blocks": member_blocks}
+            if interpreted_tables:
+                attributes["tables"] = interpreted_tables
             if unresolved:
                 attributes["unresolved_relationship_ids"] = list(unresolved)
             if section_stack:
