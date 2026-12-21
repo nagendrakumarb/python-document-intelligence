@@ -113,3 +113,37 @@ def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
         "type": "FileNotFoundError",
         "message": "missing.pdf",
     }
+
+
+def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path) -> None:
+    async def fake_pipeline(source_path, checkpoint_path, handler, **kwargs):
+        record = {"record_id": "question-1", "record_type": "question", "text": "First?"}
+        kwargs["publish"](record)
+        kwargs["progress_callback"]({
+            "stage": "source_unit_completed",
+            "completed": 1,
+            "total": 2,
+        })
+        return [record]
+
+    monkeypatch.setattr(
+        "docintel.incremental.run_pdf_question_pipeline",
+        fake_pipeline,
+        raising=False,
+    )
+    progress_path = tmp_path / "events.jsonl"
+    result = json.loads(
+        csnakes_adapter.extract_questions_jsonl_with_progress(
+            "sample.pdf",
+            str(progress_path),
+            str(tmp_path / "stop"),
+            str(tmp_path / "checkpoint.json"),
+        )
+    )
+
+    events = [json.loads(line) for line in progress_path.read_text().splitlines()]
+    assert result["success"] is True
+    assert result["completed_this_run"] == 1
+    assert events[0]["event"] == "record_completed"
+    assert events[0]["record"]["record_id"] == "question-1"
+    assert events[1]["event"] == "progress"
