@@ -63,11 +63,11 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
     return None
 
 
-def _stable_record_id(units: tuple[SourceUnit, ...], ordinal: int) -> str:
+def _stable_record_id(units: tuple[SourceUnit, ...]) -> str:
     first = units[0]
     source = first.extraction.metadata.source_path
     location = repr(sorted(first.location.items()))
-    raw = f"{source}|{first.unit_id}|{location}|{ordinal}"
+    raw = f"{source}|{first.unit_id}|{location}"
     return "question-" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
 
 
@@ -125,7 +125,7 @@ def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBou
         if next_start > start:
             record_units = units[start:next_start]
             boundaries.append(RecordBoundary(
-                record_id=_stable_record_id(record_units, ordinal),
+                record_id=_stable_record_id(record_units),
                 payload=_record_payload(
                     record_units, ordinal, "confirmed_by_following_question"
                 ),
@@ -138,10 +138,15 @@ def finalize_question_record(units: tuple[SourceUnit, ...]) -> RecordBoundary | 
     """At EOF, emit the trailing question only when a numbered start exists."""
     if not units or not any(_question_start(unit) for unit in units):
         return None
-    starts = sum(_question_start(unit) is not None for unit in units)
-    ordinal = starts
+    marker = next(
+        (found for unit in units if (found := _question_start(unit)) is not None),
+        None,
+    )
+    if marker is None:
+        return None
+    ordinal = int(marker[0])
     return RecordBoundary(
-        record_id=_stable_record_id(units, ordinal),
+        record_id=_stable_record_id(units),
         payload=_record_payload(units, ordinal, "finalized_at_end_of_document"),
         consumed_unit_count=len(units),
     )
