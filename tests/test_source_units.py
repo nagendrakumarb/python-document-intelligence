@@ -1,11 +1,12 @@
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
 import fitz
 import pytest
 
-from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
 from docintel.models import DocumentMetadata, ExtractionResult
+from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
 from docintel.source_units import SourceUnit, iter_pdf_page_units, iter_pdf_record_tasks
 
 
@@ -176,8 +177,6 @@ def test_async_pdf_record_producer_emits_completed_records(tmp_path: Path):
                 source, assembler, backend=backend
             )
         ]
-
-    import asyncio
 
     tasks = asyncio.run(collect())
     assert len(tasks) == 1
