@@ -87,6 +87,11 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
     payload = completed[0].payload
     assert payload["visual_asset_ids"] == ["diagram-1"]
     assert any(block["kind"] == "image" for block in payload["blocks"])
+    assert payload["images"] == [{
+        "id": "diagram-1",
+        "data_base64": "aW1hZ2U=",
+        "source_page": 1,
+    }]
     assert [item["location"]["page_number"] for item in payload["source_units"]] == [1, 1, 2]
 
 
