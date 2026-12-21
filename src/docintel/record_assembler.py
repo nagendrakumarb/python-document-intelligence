@@ -74,7 +74,7 @@ class IncrementalRecordAssembler:
             consumed = boundary.consumed_unit_count
             if not isinstance(consumed, int) or not 1 <= consumed <= len(snapshot):
                 raise ValueError(
-                    "Boundary payload must include a valid _consumed_unit_count."
+                    "Boundary must declare a valid consumed_unit_count."
                 )
             consumed_units = self._pending_units[:consumed]
             del self._pending_units[:consumed]
