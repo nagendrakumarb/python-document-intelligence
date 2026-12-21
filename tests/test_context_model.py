@@ -399,7 +399,14 @@ def test_interpreter_promotes_docling_table_grid_to_record_level() -> None:
     record = ContentInterpreter().interpret(context)[0]
 
     assert record.record_type == "table"
-    assert record.attributes["tables"][0]["markdown"] == grid["markdown"]
+    normalized = record.attributes["tables"][0]
+    assert normalized["markdown"] == grid["markdown"]
+    assert normalized["schema_version"] == 1
+    assert normalized["row_count"] == 2
+    assert normalized["column_count"] == 2
+    assert normalized["rows"][0]["cells"][0]["text"] == "Name"
+    assert normalized["rows"][0]["cells"][0]["is_column_header"] is True
+    assert normalized["rows"][1]["cells"][1]["text"] == "10"
     assert record.attributes["member_blocks"][0]["attributes"]["table_structure"] == grid
 
 
