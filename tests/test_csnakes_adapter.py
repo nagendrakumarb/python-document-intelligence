@@ -144,6 +144,7 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
     events = [json.loads(line) for line in progress_path.read_text().splitlines()]
     assert result["success"] is True
     assert result["completed_this_run"] == 1
+    assert "records" not in result
     assert events[0]["event"] == "record_completed"
     assert events[0]["record"]["record_id"] == "question-1"
     assert events[1]["event"] == "progress"
