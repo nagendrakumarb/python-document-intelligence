@@ -559,3 +559,77 @@ def iter_powerpoint_slide_units(
                 "total": len(presentation.slides),
                 "detail": f"PowerPoint slide {slide_index + 1} read",
             })
+
+
+def iter_image_source_units(
+    source_path: str | Path,
+    *,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Yield a standalone image as one visual-first source unit.
+
+    The original image remains attached to the visual block. OCR is deliberately
+    not run here: downstream intelligence can decide whether OCR, preprocessing,
+    or visual reasoning is appropriate without losing the source image.
+    """
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ImportError(
+            "Progressive image discovery requires the optional 'images' dependency."
+        ) from exc
+
+    path = Path(source_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Image source does not exist: {path}")
+    if path.suffix.lower() not in {
+        ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"
+    }:
+        raise ValueError("Unsupported standalone image format.")
+
+    metadata = metadata_for(path)
+    with Image.open(path) as image:
+        width, height = image.size
+        image_format = (image.format or path.suffix.lstrip(".")).lower()
+        mime_type = Image.MIME.get(image.format, "application/octet-stream")
+        image.load()
+        from io import BytesIO
+
+        buffer = BytesIO()
+        image.save(buffer, format=image.format or "PNG")
+        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    asset_id = "image:source"
+    block = ContentBlock(
+        block_id=asset_id,
+        sequence=0,
+        kind="image",
+        source=SourceLocation(source_region="image:full"),
+        asset_id=asset_id,
+        attributes={"width": width, "height": height, "format": image_format},
+    )
+    extraction = ExtractionResult(
+        metadata=metadata,
+        content_type=f"image/{image_format}",
+        images=({
+            "id": asset_id,
+            "mime_type": mime_type,
+            "data_base64": encoded,
+        },),
+        blocks=(block,),
+        engine="image_source",
+    )
+    yield SourceUnit(
+        unit_id="image:0",
+        index=0,
+        source_kind="image",
+        location={"width": width, "height": height, "format": image_format},
+        extraction=extraction,
+    )
+    if progress_callback is not None:
+        progress_callback({
+            "stage": "source_unit_completed",
+            "completed": 1,
+            "total": 1,
+            "detail": "Original image retained as a visual source unit",
+        })
