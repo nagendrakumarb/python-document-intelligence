@@ -14,7 +14,11 @@ from docintel.record_assembler import (
     IncrementalRecordAssembler,
 )
 from docintel.record_checkpoint import RecordCheckpointStore
-from docintel.record_pipeline import RecordHandler, RecordPublisher, run_record_pipeline
+from docintel.record_pipeline import (
+    RecordHandler,
+    RecordPublisher,
+    run_record_pipeline,
+)
 from docintel.source_units import (
     SourceUnit,
     iter_document_source_units,
