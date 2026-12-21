@@ -261,7 +261,15 @@ class DoclingBackend:
                     caption_block_ids=_reference_ids(item, "captions"),
                     reference_block_ids=_reference_ids(item, "references"),
                     footnote_block_ids=_reference_ids(item, "footnotes"),
-                    attributes={"docling_label": label, "hierarchy_level": level},
+                    attributes={
+                        "docling_label": label,
+                        "hierarchy_level": level,
+                        **(
+                            {"table_structure": tables[-1]}
+                            if label == "table"
+                            else {}
+                        ),
+                    },
                 )
             )
 
