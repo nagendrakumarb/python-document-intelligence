@@ -77,7 +77,6 @@ class RecordCheckpointStore:
     def next_unit_index(self) -> int:
         return self._state["next_unit_index"]
 
-
     @property
     def pending_tasks(self) -> tuple[dict[str, Any], ...]:
         """Tasks discovered by the producer but not yet committed by a handler."""
@@ -141,8 +140,10 @@ class RecordCheckpointStore:
         payload: dict[str, Any],
         next_unit_index: int,
     ) -> None:
-        """Atomically save one finished record and the units it completes.
+        """Atomically save one finished record and remove its queued task.
 
+        Source units are marked complete separately, after the producer has
+        durably saved all tasks and unfinished assembly from that source unit.
         Replaying the same commit is idempotent. Reusing an ID for different
         content is rejected rather than silently overwriting completed work.
         """
