@@ -13,7 +13,6 @@ def test_record_commit_is_durable_and_idempotent(tmp_path) -> None:
     checkpoint = tmp_path / "records.json"
     store = RecordCheckpointStore(checkpoint, source)
 
-    store.save_pending_record({"text": "Question in progress"})
     store.commit_record(
         "record-1", ["unit-0", "unit-1"], {"text": "Question 1"}, 2
     )
@@ -22,8 +21,8 @@ def test_record_commit_is_durable_and_idempotent(tmp_path) -> None:
     )
 
     restored = RecordCheckpointStore(checkpoint, source)
-    assert restored.completed_units == {"unit-0", "unit-1"}
-    assert restored.next_unit_index == 2
+    assert restored.completed_units == frozenset()
+    assert restored.next_unit_index == 0
     assert restored.pending_record is None
     assert len(restored.records) == 1
     assert restored.records[0]["payload"] == {"text": "Question 1"}
@@ -76,3 +75,49 @@ def test_checkpoint_is_written_as_valid_json_atomically(tmp_path) -> None:
 
     assert json.loads(checkpoint.read_text(encoding="utf-8"))["records"][0]["record_id"] == "record-1"
     assert not checkpoint.with_name("records.json.tmp").exists()
+
+
+
+def test_source_unit_and_partial_assembly_checkpoint_atomically(tmp_path) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("document", encoding="utf-8")
+    checkpoint = tmp_path / "records.json"
+    store = RecordCheckpointStore(checkpoint, source)
+
+    store.save_pending_record(
+        {"units": [{"unit_id": "unit-0"}], "next_unit_index": 1},
+        completed_unit_id="unit-0",
+        next_unit_index=1,
+    )
+    restored = RecordCheckpointStore(checkpoint, source)
+
+    assert restored.completed_units == {"unit-0"}
+    assert restored.next_unit_index == 1
+    assert restored.pending_record == {
+        "units": [{"unit_id": "unit-0"}],
+        "next_unit_index": 1,
+    }
+
+
+def test_pending_task_is_durable_and_removed_only_after_record_commit(tmp_path) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("document", encoding="utf-8")
+    checkpoint = tmp_path / "records.json"
+    store = RecordCheckpointStore(checkpoint, source)
+    task = {
+        "record_id": "record-1",
+        "unit_ids": ["unit-0"],
+        "payload": {"text": "Question"},
+        "next_unit_index": 1,
+    }
+
+    assert store.enqueue_task(task) is True
+    assert store.enqueue_task(task) is False
+    restored = RecordCheckpointStore(checkpoint, source)
+    assert restored.pending_tasks == (task,)
+
+    restored.commit_record("record-1", ["unit-0"], {"text": "Done"}, 1)
+    after_commit = RecordCheckpointStore(checkpoint, source)
+    assert after_commit.pending_tasks == ()
+    assert after_commit.records[0]["record_id"] == "record-1"
+    assert after_commit.completed_units == frozenset()
