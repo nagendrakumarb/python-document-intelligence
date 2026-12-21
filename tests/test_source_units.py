@@ -14,6 +14,8 @@ from docintel.source_units import (
     iter_excel_row_units,
     iter_pdf_page_units,
     iter_pdf_record_tasks,
+    iter_powerpoint_slide_units,
+    iter_word_block_units,
     iter_text_chunk_units,
 )
 
@@ -319,3 +321,60 @@ def test_excel_source_units_stream_rows_across_worksheets(tmp_path: Path):
         2,
     ]
     assert units[2].location["row_number"] == 2
+
+
+
+def test_word_source_units_stream_paragraphs_and_tables_in_order(tmp_path: Path):
+    from docx import Document
+
+    source = tmp_path / "questions.docx"
+    document = Document()
+    document.add_paragraph("Question one")
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Option"
+    table.cell(0, 1).text = "Value"
+    table.cell(1, 0).text = "A"
+    table.cell(1, 1).text = "First"
+    document.add_paragraph("Question two")
+    document.save(source)
+
+    units = list(iter_word_block_units(source))
+
+    assert [unit.unit_id for unit in units] == [
+        "docx:block:0",
+        "docx:block:1",
+        "docx:block:2",
+    ]
+    assert units[0].extraction.full_text == "Question one"
+    assert units[1].extraction.blocks[0].kind == "table"
+    assert units[1].extraction.blocks[0].attributes["rows"][1] == ["A", "First"]
+    assert units[2].extraction.full_text == "Question two"
+
+
+def test_powerpoint_source_units_stream_slides_and_preserve_shapes(tmp_path: Path):
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    source = tmp_path / "questions.pptx"
+    presentation = Presentation()
+    first = presentation.slides.add_slide(presentation.slide_layouts[5])
+    title = first.shapes.title
+    if title is not None:
+        title.text = "Question one"
+    text = first.shapes.add_textbox(Inches(1), Inches(2), Inches(4), Inches(1))
+    text.text_frame.text = "Option A"
+    second = presentation.slides.add_slide(presentation.slide_layouts[5])
+    title = second.shapes.title
+    if title is not None:
+        title.text = "Question two"
+    presentation.save(source)
+
+    units = list(iter_powerpoint_slide_units(source))
+
+    assert [unit.unit_id for unit in units] == [
+        "pptx:slide:1",
+        "pptx:slide:2",
+    ]
+    assert "Question one" in units[0].extraction.full_text
+    assert "Option A" in units[0].extraction.full_text
+    assert units[1].location["slide_number"] == 2
