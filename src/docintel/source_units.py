@@ -830,3 +830,51 @@ def iter_image_source_units(
             "total": 1,
             "detail": "Original image retained as a visual source unit",
         })
+
+
+
+def iter_document_source_units(
+    source_path: str | Path,
+    *,
+    backend: DoclingBackend | None = None,
+    text_chunk_size: int = 16_384,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Dispatch a document to its bounded, format-aware progressive reader.
+
+    This is the common discovery entry point for local pipelines. It preserves
+    each format's native unit boundary (PDF content block, office block/slide,
+    spreadsheet/CSV row, text chunk, or original image) and does not assume
+    that the source contains questions or any other particular domain record.
+    """
+    path = Path(source_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Document source does not exist: {path}")
+    suffix = path.suffix.lower()
+
+    if suffix == ".pdf":
+        yield from iter_pdf_content_block_units(
+            path, backend=backend, progress_callback=progress_callback
+        )
+    elif suffix == ".csv":
+        yield from iter_csv_row_units(path, progress_callback=progress_callback)
+    elif suffix in {".txt", ".md", ".markdown"}:
+        yield from iter_text_chunk_units(
+            path,
+            chunk_size=text_chunk_size,
+            progress_callback=progress_callback,
+        )
+    elif suffix in {".xlsx", ".xlsm"}:
+        yield from iter_excel_row_units(path, progress_callback=progress_callback)
+    elif suffix == ".docx":
+        yield from iter_word_block_units(path, progress_callback=progress_callback)
+    elif suffix == ".pptx":
+        yield from iter_powerpoint_slide_units(path, progress_callback=progress_callback)
+    elif suffix in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}:
+        yield from iter_image_source_units(path, progress_callback=progress_callback)
+    else:
+        raise ValueError(
+            f"No progressive source-unit adapter is registered for '{suffix or '[no extension]'}'. "
+            "Supported formats: PDF, DOCX, PPTX, XLSX, XLSM, CSV, TXT, Markdown, "
+            "PNG, JPG, TIFF, BMP, and WEBP."
+        )
