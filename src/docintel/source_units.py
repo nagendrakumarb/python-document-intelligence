@@ -6,9 +6,8 @@ import asyncio
 import base64
 import csv
 import re
-from dataclasses import replace
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
