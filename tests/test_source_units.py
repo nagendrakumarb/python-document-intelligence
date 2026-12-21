@@ -497,7 +497,10 @@ def test_pdf_ocr_observations_split_questions_and_keep_confidence(tmp_path: Path
         asset_id="scan-1",
         text_observations=(
             TextObservation(
-                text="1. First scanned question?\\nA) Alpha\\n2. Second scanned question?\\nB) Beta",
+                text="""1. First scanned question?
+A) Alpha
+2. Second scanned question?
+B) Beta""",
                 engine="easyocr",
                 confidence=0.91,
                 bounding_box=(0.1, 0.2, 0.8, 0.9),
