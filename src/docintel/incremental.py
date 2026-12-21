@@ -15,10 +15,11 @@ from docintel.record_assembler import (
 )
 from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_pipeline import RecordHandler, RecordPublisher, run_record_pipeline
-from docintel.source_units import SourceUnit, iter_document_source_units, iter_pdf_record_tasks
-
-
-
+from docintel.source_units import (
+    SourceUnit,
+    iter_document_source_units,
+    iter_pdf_record_tasks,
+)
 
 
 def _next_source_unit(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
