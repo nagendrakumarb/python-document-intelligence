@@ -254,6 +254,54 @@ def test_real_docling_extracts_text_from_image_only_scanned_pdf(tmp_path: Path):
     assert matching_blocks[0].source.page_number == 1
 
 
+class _PageRangeCaptureConverter:
+    def __init__(self) -> None:
+        self.options = None
+
+    def convert(self, source: str, **options):
+        self.options = options
+        from types import SimpleNamespace
+
+        return SimpleNamespace(document=None, errors=["fixture conversion stopped"])
+
+
+def test_docling_extract_page_requests_only_the_selected_pdf_page(tmp_path: Path):
+    source = tmp_path / "page-range.pdf"
+    source.write_bytes(b"%PDF-fixture")
+    converter = _PageRangeCaptureConverter()
+
+    with pytest.raises(RuntimeError, match="fixture conversion stopped"):
+        DoclingBackend(converter=converter).extract_page(source, 17)
+
+    assert converter.options is not None
+    assert converter.options["page_range"] == (17, 17)
+
+
+@pytest.mark.parametrize("page_number", [0, -1])
+def test_docling_extract_page_rejects_invalid_page_numbers(
+    tmp_path: Path, page_number: int
+):
+    source = tmp_path / "page-range.pdf"
+    source.write_bytes(b"%PDF-fixture")
+    converter = _PageRangeCaptureConverter()
+
+    with pytest.raises(ValueError, match="one-based positive integer"):
+        DoclingBackend(converter=converter).extract_page(source, page_number)
+
+    assert converter.options is None
+
+
+def test_docling_rejects_page_ranges_for_non_pdf_sources(tmp_path: Path):
+    source = tmp_path / "sample.docx"
+    source.write_bytes(b"not-a-real-docx")
+    converter = _PageRangeCaptureConverter()
+
+    with pytest.raises(ValueError, match="PDF sources only"):
+        DoclingBackend(converter=converter).extract(source, page_range=(1, 1))
+
+    assert converter.options is None
+
+
 def test_docling_advertises_only_the_declared_common_extensions():
     backend = DoclingBackend()
     assert {".pdf", ".docx", ".pptx", ".xlsx", ".html", ".md", ".csv", ".png", ".jpg"} <= set(
