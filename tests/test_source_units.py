@@ -5,7 +5,9 @@ from types import SimpleNamespace
 import fitz
 import pytest
 
+from docintel.incremental import run_pdf_record_pipeline
 from docintel.models import DocumentMetadata, ExtractionResult
+from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
 from docintel.source_units import SourceUnit, iter_pdf_page_units, iter_pdf_record_tasks
 
@@ -16,7 +18,7 @@ class FakePageBackend:
 
     def extract_page(self, path, page_number):
         self.pages.append(page_number)
-        return SimpleNamespace(page_number=page_number)
+        return _unit(f"pdf:{page_number}", page_number - 1).extraction
 
 
 def _unit(unit_id: str, index: int) -> SourceUnit:
@@ -183,3 +185,57 @@ def test_async_pdf_record_producer_emits_completed_records(tmp_path: Path):
     assert tasks[0].record_id == "two-page-record"
     assert tasks[0].unit_ids == ("pdf:1", "pdf:2")
     assert backend.pages == [1, 2]
+
+
+
+def test_pdf_record_pipeline_processes_and_checkpoints_records(tmp_path: Path):
+    source = tmp_path / "two-pages.pdf"
+    document = fitz.open()
+    for page_number in range(2):
+        page = document.new_page()
+        page.insert_text((72, 72), f"Page {page_number + 1}")
+    document.save(source)
+    document.close()
+
+    checkpoint_path = tmp_path / "progress.json"
+    backend = FakePageBackend()
+    published = []
+
+    def detect(units):
+        if len(units) >= 2:
+            return (
+                RecordBoundary(
+                    record_id="record-from-two-pages",
+                    payload={"page_count": 2},
+                    consumed_unit_count=2,
+                ),
+            )
+        return ()
+
+    def handler(task):
+        return {
+            "record_id": task.record_id,
+            "source_units": list(task.unit_ids),
+            "page_count": task.payload["page_count"],
+        }
+
+    async def run():
+        return await run_pdf_record_pipeline(
+            source,
+            checkpoint_path,
+            detect,
+            handler,
+            backend=backend,
+            publish=published.append,
+        )
+
+    results = asyncio.run(run())
+    store = RecordCheckpointStore(checkpoint_path, source)
+
+    assert results == published
+    assert results[0]["record_id"] == "record-from-two-pages"
+    assert backend.pages == [1, 2]
+    assert store.records[0]["record_id"] == "record-from-two-pages"
+    assert store.completed_units == {"pdf:1", "pdf:2"}
+    assert store.pending_tasks == ()
+    assert store.next_unit_index == 2
