@@ -80,6 +80,32 @@ result = legacy.extract("document.pdf")
 
 Docling's first conversion may download model artifacts. Models can be pre-cached for local/offline use. The real-Docling CI integration job validates PDF, DOCX, PPTX, XLSX, HTML, Markdown, CSV, standalone raster-image OCR and image-only scanned-PDF OCR. These are fixture-based integration checks, not a claim that every feature of every format is normalized identically. Format pipelines expose different metadata: for example, the tested DOCX pipeline emits no page geometry, and its caption text is not explicitly linked to the picture. The backend preserves native Docling output and does not synthesize missing relationships or provenance.
 
+
+## Progressive source discovery
+
+Local pipelines can use one format-neutral entry point to scan supported sources incrementally:
+
+```python
+from docintel import iter_document_source_units
+
+for unit in iter_document_source_units("report.docx"):
+    # Each unit keeps its source location, native blocks, tables and images.
+    process(unit)
+```
+
+The dispatcher currently routes PDF to ordered page-content blocks; DOCX to ordered
+paragraph/table blocks; PPTX to slides; XLSX/XLSM and CSV to logical rows; TXT and
+Markdown to bounded text chunks; and standalone raster images to visual-first
+units. It does not assume that a document contains questions. Unsupported legacy
+formats fail explicitly rather than being silently misrouted. The caller can
+supply a Docling backend for PDF and a text chunk size for plain-text sources.
+
+Table blocks from Docling, CSV, Excel, Word and PowerPoint are exposed by
+`ContentInterpreter` through the same versioned cell-grid shape while retaining
+source-specific attributes. Header semantics are marked only where the source
+provides them (CSV/Excel column names); other tables remain explicitly
+unspecified rather than having their first row guessed as a header.
+
 ## Design principles
 
 - Domain-neutral document understanding.
