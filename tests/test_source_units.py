@@ -663,9 +663,9 @@ def test_document_source_dispatcher_reports_unsupported_progressive_formats(
 
 def test_progressive_table_adapters_share_interpreted_cell_grid(tmp_path: Path):
     from docx import Document
+    from openpyxl import Workbook
     from pptx import Presentation
     from pptx.util import Inches
-    from openpyxl import Workbook
 
     from docintel.manager import ContentInterpreter
     from docintel.models import DocumentContext
