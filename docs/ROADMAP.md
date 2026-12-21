@@ -42,7 +42,7 @@ Deliver a local-first, format-neutral Document Intelligence Layer. It must prese
 - [x] Update Creator to consume progressive record events for PDF, DOCX, PPTX, XLSX/XLSM, CSV, TXT and Markdown.
 - [x] Replace repeated whole-file JSONL polling with a byte-offset tailer; retain incomplete UTF-8/JSONL fragments between polls.
 - [x] Keep the Creator import review and user-approval workflow; progress summaries appear while processing, and the full editable review opens when extraction completes.
-- [x] Creator restore, engine tests and application build pass on the current integration branch (run 50811312825).
+- [x] Creator restore, engine tests and application build pass with the validated submodule pin (run 50812191559) and after the latest file-picker/preflight updates (run 50812325115).
 - [x] Pin the fully green Python Document Intelligence core in the ProfessionalHub submodule and pass Creator restore, Engine tests and application build (run 50812191559).
 - [ ] Verify first-use CSnakes provisioning and actual document import in the local Windows Creator application.
 
