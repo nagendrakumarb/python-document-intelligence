@@ -494,8 +494,8 @@ def test_pdf_content_block_with_multiple_questions_is_split_into_ordered_units(t
         kind="text",
         source=SourceLocation(page_number=1, source_region="paragraph:1"),
         text=(
-            "1. First question?\\nA) One\\nB) Two\\n"
-            "2. Second question?\\nA) Three\\nB) Four"
+            "1. First question?\nA) One\nB) Two\n"
+            "2. Second question?\nA) Three\nB) Four"
         ),
     )
     extraction = ExtractionResult(
