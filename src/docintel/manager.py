@@ -13,6 +13,7 @@ from docintel.core import DocumentIntelligence
 from docintel.errors import ExtractionError
 from docintel.models import (
     ContentBlock,
+    ContentRecord,
     DocumentAnalysis,
     DocumentContext,
     ExtractionResult,
@@ -77,6 +78,78 @@ class ContextualProcessingManager:
             )
 
         return ProcessingPlan(decisions=tuple(decisions), warnings=tuple(warnings))
+
+
+class ContentInterpreter:
+    """Build source-traceable logical records without assuming a document domain.
+
+    This stage identifies safe structural units only. Semantic labels such as
+    question, invoice, or contract clause require a later interpretation
+    provider and are never guessed from file format or numbering patterns.
+    """
+
+    _RECORD_TYPES = {
+        "text": "text_block",
+        "table": "table",
+        "image": "figure",
+        "visual": "visual_group",
+        "composite": "composite_group",
+        "unknown": "unknown",
+    }
+
+    def interpret(self, context: DocumentContext) -> tuple[ContentRecord, ...]:
+        records: list[ContentRecord] = []
+        known_ids = {block.block_id for block in context.blocks}
+        for block in sorted(context.blocks, key=lambda item: item.sequence):
+            observations = [
+                item.confidence
+                for item in block.text_observations
+                if item.confidence is not None
+            ]
+            confidence = (
+                sum(observations) / len(observations) if observations else None
+            )
+            relationships = tuple(
+                dict.fromkeys(
+                    block.related_block_ids
+                    + block.caption_block_ids
+                    + block.reference_block_ids
+                    + block.footnote_block_ids
+                    + block.child_block_ids
+                    + ((block.parent_block_id,) if block.parent_block_id else ())
+                )
+            )
+            unresolved = tuple(item for item in relationships if item not in known_ids)
+            requires_review = block.kind in {"visual", "composite", "unknown"}
+            attributes = dict(block.attributes or {})
+            if block.asset_id:
+                attributes["asset_id"] = block.asset_id
+            if block.text_observations:
+                attributes["text_observations"] = [
+                    {
+                        "text": item.text,
+                        "engine": item.engine,
+                        "confidence": item.confidence,
+                        "bounding_box": item.bounding_box,
+                    }
+                    for item in block.text_observations
+                ]
+            if unresolved:
+                attributes["unresolved_relationship_ids"] = list(unresolved)
+                requires_review = True
+            records.append(
+                ContentRecord(
+                    record_id=f"content:{block.block_id}",
+                    record_type=self._RECORD_TYPES[block.kind],
+                    block_ids=(block.block_id,),
+                    source_locations=(block.source,),
+                    confidence=confidence,
+                    requires_human_review=requires_review,
+                    relationships=relationships,
+                    attributes=attributes or None,
+                )
+            )
+        return tuple(records)
 
 
 class DocumentIntelligenceManager:
@@ -161,10 +234,12 @@ class DocumentIntelligenceManager:
             warnings=extraction.warnings,
         )
         plan = self.processing_manager.create_plan(context)
+        records = ContentInterpreter().interpret(context)
         return DocumentAnalysis(
             extraction=extraction,
             context=context,
             processing_plan=plan,
+            records=records,
         )
 
     def _attach_image_observations(
