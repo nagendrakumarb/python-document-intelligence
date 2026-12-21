@@ -164,6 +164,7 @@ class DocumentAnalysis:
     extraction: ExtractionResult
     context: DocumentContext
     processing_plan: ProcessingPlan
+    records: tuple[ContentRecord, ...] = ()
 
 
 def metadata_for(path: Path) -> DocumentMetadata:
