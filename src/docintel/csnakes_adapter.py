@@ -93,8 +93,8 @@ def extract_questions_jsonl_with_progress(
     progress_file.parent.mkdir(parents=True, exist_ok=True)
 
     def write_event(event: dict[str, Any]) -> None:
-        with progress_file.open("a", encoding="utf-8", newline="\\n") as stream:
-            stream.write(json.dumps(event, ensure_ascii=False) + "\\n")
+        with progress_file.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(event, ensure_ascii=False) + "\n")
             stream.flush()
 
     def report(progress: dict[str, Any]) -> bool:
@@ -168,8 +168,8 @@ def extract_document_json_with_progress(
     def report(event: dict[str, object]) -> bool:
         # Append-only JSON Lines: preserve every event even when several
         # Docling callbacks arrive between two .NET polling intervals.
-        with progress_file.open("a", encoding="utf-8", newline="\\n") as stream:
-            stream.write(json.dumps(event, ensure_ascii=False) + "\\n")
+        with progress_file.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(event, ensure_ascii=False) + "\n")
             stream.flush()
         return not stop_file.exists()
 
