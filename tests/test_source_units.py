@@ -4,7 +4,10 @@ from pathlib import Path
 import fitz
 import pytest
 
-from docintel.incremental import run_document_record_pipeline, run_pdf_record_pipeline
+from docintel.incremental import (
+    run_document_record_pipeline,
+    run_pdf_record_pipeline,
+)
 from docintel.models import (
     ContentBlock,
     DocumentMetadata,
