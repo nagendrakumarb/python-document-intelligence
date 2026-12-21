@@ -95,6 +95,18 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
     assert [item["location"]["page_number"] for item in payload["source_units"]] == [1, 1, 2]
 
 
+def test_keyword_question_headings_without_punctuation_are_recognized():
+    units = (
+        _unit(0, "Question 12\nIdentify the diagram."),
+        _unit(1, "Q13 State the next fact."),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    assert "Identify the diagram." in completed[0].payload["text"]
+
+
 def test_option_labels_do_not_create_question_boundaries():
     units = (
         _unit(0, "1. Select the correct statement."),
