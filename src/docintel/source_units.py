@@ -11,7 +11,6 @@ from typing import Any
 from docintel.docling_backend import DoclingBackend
 from docintel.models import ExtractionResult
 
-
 @dataclass(frozen=True, slots=True)
 class SourceUnit:
     """One bounded piece of a source document with stable provenance."""
