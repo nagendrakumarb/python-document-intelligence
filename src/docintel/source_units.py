@@ -264,3 +264,88 @@ def iter_text_chunk_units(
                     "completed": chunk_index,
                     "detail": f"Text chunk {chunk_index} read through character {offset}",
                 })
+
+
+
+def iter_excel_row_units(
+    source_path: str | Path,
+    *,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Read workbook rows in read-only mode, one worksheet row per source unit."""
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise ImportError(
+            "Progressive Excel discovery requires the optional 'excel' dependency."
+        ) from exc
+
+    path = Path(source_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Excel source does not exist: {path}")
+    if path.suffix.lower() not in {".xlsx", ".xlsm"}:
+        raise ValueError("Progressive Excel row discovery supports .xlsx and .xlsm.")
+    metadata = metadata_for(path)
+    workbook = load_workbook(path, read_only=True, data_only=False)
+    unit_index = 0
+    try:
+        for worksheet in workbook.worksheets:
+            rows = worksheet.iter_rows(values_only=True)
+            headers = list(next(rows, ()) or ())
+            for row_number, values in enumerate(rows, start=2):
+                row_values = list(values)
+                row_map = {
+                    str(headers[index]) if index < len(headers) and headers[index] is not None
+                    else f"column_{index + 1}": value
+                    for index, value in enumerate(row_values)
+                }
+                text = " | ".join(
+                    f"{key}: {value}" for key, value in row_map.items()
+                )
+                region = f"{worksheet.title}!row:{row_number}"
+                block = ContentBlock(
+                    block_id=f"excel-{unit_index}",
+                    sequence=0,
+                    kind="table",
+                    source=SourceLocation(
+                        sheet_name=worksheet.title,
+                        source_region=region,
+                    ),
+                    text=text,
+                    attributes={
+                        "row_number": row_number,
+                        "headers": headers,
+                        "values": row_values,
+                    },
+                )
+                extraction = ExtractionResult(
+                    metadata=metadata,
+                    content_type="excel",
+                    text=(ExtractedText(
+                        text=text,
+                        sheet_name=worksheet.title,
+                        source_region=region,
+                    ),),
+                    blocks=(block,),
+                    engine="openpyxl_stream",
+                )
+                yield SourceUnit(
+                    unit_id=f"excel:{worksheet.title}:{row_number}",
+                    index=unit_index,
+                    source_kind="excel_row",
+                    location={
+                        "sheet_name": worksheet.title,
+                        "row_number": row_number,
+                        "headers": headers,
+                    },
+                    extraction=extraction,
+                )
+                unit_index += 1
+                if progress_callback is not None:
+                    progress_callback({
+                        "stage": "source_unit_completed",
+                        "completed": unit_index,
+                        "detail": f"Worksheet {worksheet.title}, row {row_number}",
+                    })
+    finally:
+        workbook.close()
