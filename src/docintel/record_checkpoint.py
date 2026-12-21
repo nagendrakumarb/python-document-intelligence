@@ -14,7 +14,6 @@ from typing import Any
 
 from docintel.checkpoint import source_fingerprint
 
-
 RECORD_CHECKPOINT_VERSION = 1
 
 
