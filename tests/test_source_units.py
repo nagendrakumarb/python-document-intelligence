@@ -493,7 +493,9 @@ def test_pdf_text_block_splits_keyword_question_headings_without_punctuation(tmp
         sequence=0,
         kind="text",
         source=SourceLocation(page_number=1),
-        text="Question 12\\nIdentify the object.\\nQ13 State its property.",
+        text="""Question 12
+Identify the object.
+Q13 State its property.""",
     )
     extraction = ExtractionResult(
         metadata=metadata,
