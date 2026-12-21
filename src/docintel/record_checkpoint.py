@@ -106,9 +106,23 @@ class RecordCheckpointStore:
         self._save()
         return True
 
-    def save_pending_record(self, pending_record: dict[str, Any] | None) -> None:
-        """Save partial assembly without marking it as a completed record."""
+    def save_pending_record(
+        self,
+        pending_record: dict[str, Any] | None,
+        *,
+        completed_unit_id: str | None = None,
+        next_unit_index: int | None = None,
+    ) -> None:
+        """Atomically save partial assembly and advance a fully consumed unit."""
         self._state["pending_record"] = pending_record
+        if completed_unit_id is not None:
+            completed = set(self._state["completed_units"])
+            completed.add(completed_unit_id)
+            self._state["completed_units"] = sorted(completed)
+        if next_unit_index is not None:
+            self._state["next_unit_index"] = max(
+                self._state["next_unit_index"], next_unit_index
+            )
         self._save()
 
     def mark_unit_completed(self, unit_id: str, next_unit_index: int) -> None:
@@ -154,7 +168,6 @@ class RecordCheckpointStore:
             item for item in self._state.get("pending_tasks", [])
             if item.get("record_id") != record_id
         ]
-        self._state["pending_record"] = None
         self._save()
 
     def _save(self) -> None:
