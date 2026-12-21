@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from docintel.docling_backend import DoclingBackend
-from docintel.record_assembler import BoundaryDetector, IncrementalRecordAssembler
+from docintel.record_assembler import BoundaryDetector, IncrementalRecordAssembler, BoundaryFinalizer
 from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_pipeline import RecordHandler, RecordPublisher, run_record_pipeline
 from docintel.source_units import iter_pdf_record_tasks
@@ -23,6 +23,7 @@ async def run_pdf_record_pipeline(
     publish: RecordPublisher | None = None,
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
     queue_capacity: int = 2,
+    finalizer: BoundaryFinalizer | None = None,
 ) -> list[dict[str, Any]]:
     """Progressively extract PDF pages and process complete records.
 
@@ -33,7 +34,7 @@ async def run_pdf_record_pipeline(
     """
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
     assembler = IncrementalRecordAssembler.from_pending_state(
-        boundary_detector, checkpoint.pending_record
+        boundary_detector, checkpoint.pending_record, finalizer=finalizer
     )
 
     async def producer():
@@ -46,6 +47,8 @@ async def run_pdf_record_pipeline(
             progress_callback=progress_callback,
             checkpoint=checkpoint,
         ):
+            yield task
+        for task in assembler.flush():
             yield task
 
     return await run_record_pipeline(
