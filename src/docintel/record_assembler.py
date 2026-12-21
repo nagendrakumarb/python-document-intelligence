@@ -26,6 +26,7 @@ class RecordBoundary:
 
 
 BoundaryDetector = Callable[[tuple[SourceUnit, ...]], Iterable[RecordBoundary]]
+BoundaryFinalizer = Callable[[tuple[SourceUnit, ...]], RecordBoundary | None]
 
 
 class IncrementalRecordAssembler:
@@ -35,10 +36,12 @@ class IncrementalRecordAssembler:
         self,
         boundary_detector: BoundaryDetector,
         *,
+        finalizer: BoundaryFinalizer | None = None,
         pending_units: tuple[SourceUnit, ...] = (),
         next_unit_index: int = 0,
     ) -> None:
         self._boundary_detector = boundary_detector
+        self._finalizer = finalizer
         self._pending_units = list(pending_units)
         self._next_unit_index = next_unit_index
 
@@ -50,13 +53,27 @@ class IncrementalRecordAssembler:
     def next_unit_index(self) -> int:
         return self._next_unit_index
 
-    def add(self, unit: SourceUnit) -> tuple[RecordTask, ...]:
-        """Add one source unit and return any records now known to be complete.
+    def _tasks_from_boundaries(
+        self, boundaries: Iterable[RecordBoundary]
+    ) -> tuple[RecordTask, ...]:
+        tasks: list[RecordTask] = []
+        for boundary in boundaries:
+            snapshot = tuple(self._pending_units)
+            consumed = boundary.consumed_unit_count
+            if not isinstance(consumed, int) or not 1 <= consumed <= len(snapshot):
+                raise ValueError("Boundary must declare a valid consumed_unit_count.")
+            consumed_units = self._pending_units[:consumed]
+            del self._pending_units[:consumed]
+            tasks.append(RecordTask(
+                record_id=boundary.record_id,
+                unit_ids=tuple(item.unit_id for item in consumed_units),
+                payload=boundary.payload,
+                next_unit_index=consumed_units[-1].index + 1,
+            ))
+        return tuple(tasks)
 
-        A detector may emit one or more boundaries. Each emitted record consumes
-        the pending units up to that boundary. Any trailing units remain pending
-        for continuation on a later page/unit.
-        """
+    def add(self, unit: SourceUnit) -> tuple[RecordTask, ...]:
+        """Add one source unit and return any records now known to be complete."""
         if unit.index < self._next_unit_index:
             raise ValueError("Source units must be supplied in increasing index order.")
         self._pending_units.append(unit)
@@ -64,29 +81,27 @@ class IncrementalRecordAssembler:
         tasks: list[RecordTask] = []
 
         while self._pending_units:
-            snapshot = tuple(self._pending_units)
-            boundaries = tuple(self._boundary_detector(snapshot))
+            boundaries = tuple(self._boundary_detector(tuple(self._pending_units)))
             if not boundaries:
                 break
-            # The detector returns boundaries in source order and explicitly
-            # identifies how many leading source units belong to the record.
-            boundary = boundaries[0]
-            consumed = boundary.consumed_unit_count
-            if not isinstance(consumed, int) or not 1 <= consumed <= len(snapshot):
-                raise ValueError(
-                    "Boundary must declare a valid consumed_unit_count."
-                )
-            consumed_units = self._pending_units[:consumed]
-            del self._pending_units[:consumed]
-            tasks.append(
-                RecordTask(
-                    record_id=boundary.record_id,
-                    unit_ids=tuple(item.unit_id for item in consumed_units),
-                    payload=boundary.payload,
-                    next_unit_index=consumed_units[-1].index + 1,
-                )
-            )
+            tasks.extend(self._tasks_from_boundaries((boundaries[0],)))
         return tuple(tasks)
+
+    def flush(self) -> tuple[RecordTask, ...]:
+        """Finalize the trailing record at a confirmed end-of-document boundary.
+
+        Without an explicit finalizer, pending units remain untouched. This
+        prevents generic extraction from silently treating arbitrary trailing
+        content as a complete logical record.
+        """
+        if not self._pending_units or self._finalizer is None:
+            return ()
+        boundary = self._finalizer(tuple(self._pending_units))
+        if boundary is None:
+            return ()
+        if boundary.consumed_unit_count != len(self._pending_units):
+            raise ValueError("A finalizer must consume all pending source units.")
+        return self._tasks_from_boundaries((boundary,))
 
     def pending_state(self) -> dict[str, Any]:
         """Serialize unfinished source units for durable pause/resume."""
@@ -109,10 +124,12 @@ class IncrementalRecordAssembler:
         cls,
         boundary_detector: BoundaryDetector,
         state: dict[str, Any] | None,
+        *,
+        finalizer: BoundaryFinalizer | None = None,
     ) -> IncrementalRecordAssembler:
         """Restore unfinished units after validating their serialized shape."""
         if not state:
-            return cls(boundary_detector)
+            return cls(boundary_detector, finalizer=finalizer)
         raw_units = state.get("units", [])
         if not isinstance(raw_units, list):
             raise TypeError("Pending assembler state must contain a units list.")
@@ -120,20 +137,19 @@ class IncrementalRecordAssembler:
         for item in raw_units:
             if not isinstance(item, dict) or not isinstance(item.get("extraction"), dict):
                 raise TypeError("Pending source unit is malformed.")
-            units.append(
-                SourceUnit(
-                    unit_id=str(item["unit_id"]),
-                    index=int(item["index"]),
-                    source_kind=str(item["source_kind"]),
-                    location=dict(item.get("location") or {}),
-                    extraction=extraction_from_dict(item["extraction"]),
-                )
-            )
+            units.append(SourceUnit(
+                unit_id=str(item["unit_id"]),
+                index=int(item["index"]),
+                source_kind=str(item["source_kind"]),
+                location=dict(item.get("location") or {}),
+                extraction=extraction_from_dict(item["extraction"]),
+            ))
         next_index = int(state.get("next_unit_index", 0))
         if units and next_index <= units[-1].index:
             raise ValueError("Pending assembler next_unit_index is inconsistent.")
         return cls(
             boundary_detector,
+            finalizer=finalizer,
             pending_units=tuple(units),
             next_unit_index=next_index,
         )
