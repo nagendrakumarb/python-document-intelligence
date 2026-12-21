@@ -109,17 +109,17 @@ class IncrementalRecordAssembler:
         cls,
         boundary_detector: BoundaryDetector,
         state: dict[str, Any] | None,
-    ) -> "IncrementalRecordAssembler":
+    ) -> IncrementalRecordAssembler:
         """Restore unfinished units after validating their serialized shape."""
         if not state:
             return cls(boundary_detector)
         raw_units = state.get("units", [])
         if not isinstance(raw_units, list):
-            raise ValueError("Pending assembler state must contain a units list.")
+            raise TypeError("Pending assembler state must contain a units list.")
         units: list[SourceUnit] = []
         for item in raw_units:
             if not isinstance(item, dict) or not isinstance(item.get("extraction"), dict):
-                raise ValueError("Pending source unit is malformed.")
+                raise TypeError("Pending source unit is malformed.")
             units.append(
                 SourceUnit(
                     unit_id=str(item["unit_id"]),
