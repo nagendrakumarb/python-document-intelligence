@@ -11,7 +11,7 @@ from docintel.record_assembler import RecordBoundary
 from docintel.source_units import SourceUnit
 
 _QUESTION_START = re.compile(
-    r"^\s*(?:(?:question|q)\s*)?(\d{1,4})\s*[.)/:\-]\s*(.*)$",
+    r"^\s*(?:(?:question|q)\s*(?P<keyword_number>\d{1,4})(?:\s*[.)/:\-]\s*|\s+|$)|(?P<number>\d{1,4})\s*[.)/:\-]\s*)(?P<content>.*)$",
     re.IGNORECASE,
 )
 _OPTION_LINE = re.compile(r"^\s*(?:\(?[A-Da-d]\)?[.)]|[A-Da-d][.)])\s+")
@@ -60,7 +60,8 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
         for line in text.splitlines():
             match = _QUESTION_START.match(line)
             if match:
-                return match.group(1), match.group(2).strip()
+                number = match.group("keyword_number") or match.group("number")
+                return number, match.group("content").strip()
     return None
 
 
