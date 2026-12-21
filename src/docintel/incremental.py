@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from docintel.docling_backend import DoclingBackend
-from docintel.record_assembler import (\n    BoundaryDetector,\n    BoundaryFinalizer,\n    IncrementalRecordAssembler,\n)
+from docintel.record_assembler import (
+    BoundaryDetector,
+    BoundaryFinalizer,
+    IncrementalRecordAssembler,
+)
 from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_pipeline import RecordHandler, RecordPublisher, run_record_pipeline
 from docintel.source_units import iter_pdf_record_tasks
@@ -25,13 +29,7 @@ async def run_pdf_record_pipeline(
     queue_capacity: int = 2,
     finalizer: BoundaryFinalizer | None = None,
 ) -> list[dict[str, Any]]:
-    """Progressively extract PDF pages and process complete records.
-
-    This composes the existing bounded page reader, cross-page assembler,
-    in-process queue, and durable checkpoint. The caller supplies document-
-    specific boundary detection and record handling; no queue server or HTTP
-    service is involved.
-    """
+    """Progressively extract PDF pages and process complete records."""
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
     assembler = IncrementalRecordAssembler.from_pending_state(
         boundary_detector, checkpoint.pending_record, finalizer=finalizer
