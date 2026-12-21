@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from docintel.docling_backend import DoclingBackend
+from docintel.docling_backend import DoclingBackend, DoclingOptions
 from docintel.record_assembler import (
     BoundaryDetector,
     BoundaryFinalizer,
@@ -75,12 +75,15 @@ async def run_pdf_question_pipeline(
         finalize_question_record,
     )
 
+    progressive_backend = backend or DoclingBackend(
+        options=DoclingOptions(ocr_engine="easyocr", languages=("en",))
+    )
     return await run_pdf_record_pipeline(
         source_path,
         checkpoint_path,
         detect_question_boundaries,
         handler,
-        backend=backend,
+        backend=progressive_backend,
         publish=publish,
         progress_callback=progress_callback,
         queue_capacity=queue_capacity,
