@@ -257,3 +257,52 @@ def test_interpreter_flags_unresolved_relationships_for_review() -> None:
     assert record.relationships == ("missing-figure",)
     assert record.requires_human_review
     assert record.attributes["unresolved_relationship_ids"] == ["missing-figure"]
+
+
+
+def test_interpreter_preserves_parser_provided_semantic_roles() -> None:
+    from docintel.manager import ContentInterpreter
+
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="document-title",
+                sequence=0,
+                kind="text",
+                text="Annual report",
+                attributes={"docling_label": "title"},
+            ),
+            ContentBlock(
+                block_id="section-heading",
+                sequence=1,
+                kind="text",
+                text="Financial performance",
+                attributes={"docling_label": "section_header"},
+            ),
+            ContentBlock(
+                block_id="list-entry",
+                sequence=2,
+                kind="text",
+                text="Revenue increased.",
+                attributes={"semantic_role": "list_item"},
+            ),
+            ContentBlock(
+                block_id="figure-caption",
+                sequence=3,
+                kind="text",
+                text="Figure 1. Revenue trend.",
+                attributes={"docling_label": "caption"},
+            ),
+        ),
+    )
+
+    records = ContentInterpreter().interpret(context)
+
+    assert [record.semantic_roles for record in records] == [
+        ("title",),
+        ("heading",),
+        ("list_item",),
+        ("caption",),
+    ]
+    assert records[1].attributes["member_blocks"][0]["attributes"]["docling_label"] == "section_header"
