@@ -117,6 +117,88 @@ class ContentInterpreter:
     @staticmethod
     def _normalize_table_structure(attributes: dict[str, object]) -> dict[str, object] | None:
         """Expose a common cell grid without inventing header semantics."""
+        source_structure = attributes.get("table_structure")
+        if isinstance(source_structure, dict):
+            native_cells = source_structure.get("cells")
+            if isinstance(native_cells, list):
+                placed_cells: dict[int, list[dict[str, object]]] = {}
+                row_count = 0
+                column_count = 0
+                header_rows: set[int] = set()
+                has_header_flags = False
+                for native_cell in native_cells:
+                    if not isinstance(native_cell, dict):
+                        continue
+                    row_index = native_cell.get(
+                        "start_row", native_cell.get("row_index")
+                    )
+                    column_index = native_cell.get(
+                        "start_column",
+                        native_cell.get("start_col", native_cell.get("column_index")),
+                    )
+                    if not isinstance(row_index, int) or not isinstance(column_index, int):
+                        continue
+                    row_span = native_cell.get("row_span")
+                    column_span = native_cell.get(
+                        "column_span", native_cell.get("col_span")
+                    )
+                    row_span = row_span if isinstance(row_span, int) and row_span > 0 else 1
+                    column_span = (
+                        column_span
+                        if isinstance(column_span, int) and column_span > 0
+                        else 1
+                    )
+                    is_column_header = native_cell.get(
+                        "is_column_header", native_cell.get("column_header")
+                    )
+                    is_row_header = native_cell.get(
+                        "is_row_header", native_cell.get("row_header")
+                    )
+                    if is_column_header is not None or is_row_header is not None:
+                        has_header_flags = True
+                    if is_column_header is True:
+                        header_rows.add(row_index)
+                    normalized_cell: dict[str, object] = {
+                        "text": "" if native_cell.get("text") is None else str(native_cell["text"]),
+                        "row_index": row_index,
+                        "column_index": column_index,
+                        "row_span": row_span,
+                        "column_span": column_span,
+                        "is_column_header": is_column_header,
+                        "is_row_header": is_row_header,
+                        "is_row_section": native_cell.get("is_row_section"),
+                    }
+                    for key in ("bounding_box", "coordinate_origin", "end_row", "end_column"):
+                        if key in native_cell:
+                            normalized_cell[key] = native_cell[key]
+                    placed_cells.setdefault(row_index, []).append(normalized_cell)
+                    row_count = max(row_count, row_index + row_span)
+                    column_count = max(column_count, column_index + column_span)
+
+                if placed_cells:
+                    rows = [
+                        {
+                            "row_index": row_index,
+                            "cells": sorted(
+                                cells, key=lambda cell: int(cell["column_index"])
+                            ),
+                        }
+                        for row_index, cells in sorted(placed_cells.items())
+                    ]
+                    return {
+                        "schema_version": 1,
+                        "row_count": row_count,
+                        "column_count": column_count,
+                        "header_row_index": (
+                            next(iter(header_rows)) if len(header_rows) == 1 else None
+                        ),
+                        "header_semantics": (
+                            "explicit_cell_flags" if has_header_flags else "unspecified"
+                        ),
+                        "rows": rows,
+                        "markdown": source_structure.get("markdown"),
+                    }
+
         raw_rows = attributes.get("rows")
         headers = attributes.get("headers")
         values = attributes.get("values")
@@ -147,6 +229,7 @@ class ContentInterpreter:
                         else None
                     ),
                     "is_row_header": None,
+                    "is_row_section": None,
                 })
             column_count = max(column_count, len(cells))
             rows.append({"row_index": row_index, "cells": cells})
@@ -298,11 +381,17 @@ class ContentInterpreter:
             for block in component:
                 block_attributes = dict(block.attributes or {})
                 if block.kind == "table":
-                    table_structure = block_attributes.get("table_structure")
-                    if not isinstance(table_structure, dict):
-                        table_structure = self._normalize_table_structure(block_attributes)
+                    source_table_structure = block_attributes.get("table_structure")
+                    table_structure = self._normalize_table_structure(
+                        {"table_structure": source_table_structure}
+                        if isinstance(source_table_structure, dict)
+                        else block_attributes
+                    )
                     if table_structure is not None:
-                        block_attributes["table_structure"] = table_structure
+                        if isinstance(source_table_structure, dict):
+                            block_attributes["table_structure"] = source_table_structure
+                        else:
+                            block_attributes["table_structure"] = table_structure
                         interpreted_tables.append({
                             "block_id": block.block_id,
                             "source": {
