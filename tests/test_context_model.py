@@ -260,6 +260,68 @@ def test_interpreter_flags_unresolved_relationships_for_review() -> None:
 
 
 
+def test_interpreter_attaches_explicit_heading_hierarchy_to_following_content() -> None:
+    from docintel.manager import ContentInterpreter
+
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="h1",
+                sequence=0,
+                kind="text",
+                text="Research report",
+                attributes={"semantic_role": "title"},
+            ),
+            ContentBlock(
+                block_id="h2",
+                sequence=1,
+                kind="text",
+                text="Methods",
+                attributes={"semantic_role": "heading", "heading_level": 1},
+            ),
+            ContentBlock(
+                block_id="h3",
+                sequence=2,
+                kind="text",
+                text="Participants",
+                attributes={"semantic_role": "heading", "heading_level": 2},
+            ),
+            ContentBlock(
+                block_id="body",
+                sequence=3,
+                kind="text",
+                text="Thirty participants were included.",
+            ),
+            ContentBlock(
+                block_id="h4",
+                sequence=4,
+                kind="text",
+                text="Results",
+                attributes={"semantic_role": "heading", "heading_level": 1},
+            ),
+            ContentBlock(
+                block_id="body-2",
+                sequence=5,
+                kind="text",
+                text="The results are summarized below.",
+            ),
+        ),
+    )
+
+    records = ContentInterpreter().interpret(context)
+
+    assert records[3].attributes["section_context"] == [
+        {"block_id": "h1", "title": "Research report", "level": 1},
+        {"block_id": "h2", "title": "Methods", "level": 1},
+        {"block_id": "h3", "title": "Participants", "level": 2},
+    ]
+    assert records[5].attributes["section_context"] == [
+        {"block_id": "h1", "title": "Research report", "level": 1},
+        {"block_id": "h4", "title": "Results", "level": 1},
+    ]
+
+
 def test_interpreter_preserves_parser_provided_semantic_roles() -> None:
     from docintel.manager import ContentInterpreter
 
