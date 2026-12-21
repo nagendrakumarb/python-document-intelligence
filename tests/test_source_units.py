@@ -6,8 +6,8 @@ import pytest
 
 from docintel.incremental import run_pdf_record_pipeline
 from docintel.models import DocumentMetadata, ExtractionResult
-from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
+from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.source_units import (
     SourceUnit,
     iter_csv_row_units,
