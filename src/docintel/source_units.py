@@ -125,7 +125,13 @@ def iter_pdf_content_block_units(
     ):
         extraction = page_unit.extraction
         if not extraction.blocks:
-            yield page_unit
+            yield SourceUnit(
+                unit_id=page_unit.unit_id,
+                index=page_unit.index * 1_000_000,
+                source_kind=page_unit.source_kind,
+                location=page_unit.location,
+                extraction=extraction,
+            )
             continue
 
         for block_index, block in enumerate(extraction.blocks):
