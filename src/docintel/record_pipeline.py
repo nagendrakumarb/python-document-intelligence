@@ -49,7 +49,9 @@ _STOP = object()
 
 
 async def _invoke(callback: Callable[..., Any], *args: Any) -> Any:
-    result = callback(*args)
+    if inspect.iscoroutinefunction(callback):
+        return await callback(*args)
+    result = await asyncio.to_thread(callback, *args)
     if inspect.isawaitable(result):
         return await result
     return result
