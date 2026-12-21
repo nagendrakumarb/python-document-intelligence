@@ -831,3 +831,28 @@ def test_generic_question_pipeline_processes_word_paragraph_records(tmp_path: Pa
     assert len(results) == 2
     assert "Question 1" in results[0]["text"]
     assert "Question 2" in results[1]["text"]
+
+
+
+def test_generic_question_pipeline_recognizes_csv_question_cells(tmp_path: Path):
+    source = tmp_path / "questions.csv"
+    source.write_text("""Question,Option A,Option B,Answer
+Question 1: First question?,One,Two,A
+Question 2: Second question?,Three,Four,B
+""", encoding="utf-8")
+
+    def handler(task):
+        return {"record_id": task.record_id, **task.payload}
+
+    async def run():
+        return await run_document_question_pipeline(
+            source,
+            tmp_path / "csv-questions-progress.json",
+            handler,
+        )
+
+    results = asyncio.run(run())
+
+    assert len(results) == 2
+    assert "First question?" in results[0]["text"]
+    assert "Second question?" in results[1]["text"]
