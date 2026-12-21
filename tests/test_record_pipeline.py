@@ -136,6 +136,7 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
     second_task_enqueued = asyncio.Event()
     first_record_committed = asyncio.Event()
     second_handler_started = asyncio.Event()
+    should_block_second = [True]
     handled: list[str] = []
 
     async def producer():
@@ -146,7 +147,7 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
 
     async def handler(task):
         handled.append(task.record_id)
-        if task.record_id == "r2":
+        if task.record_id == "r2" and should_block_second[0]:
             second_handler_started.set()
             await asyncio.Event().wait()
         return {"id": task.record_id, "value": task.payload["raw"]}
@@ -173,6 +174,7 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
             pass
 
     asyncio.run(interrupted_run())
+    should_block_second[0] = False
 
     assert [item[0] for item in checkpoint.commits] == ["r1"]
     assert [item["record_id"] for item in checkpoint.pending_tasks] == ["r2"]
