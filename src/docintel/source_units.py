@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from docintel.docling_backend import DoclingBackend
-from docintel.models import ExtractionResult
+from docintel.models import (
+    ContentBlock,
+    ExtractedText,
+    ExtractionResult,
+    SourceLocation,
+    metadata_for,
+)
 
 @dataclass(frozen=True, slots=True)
 class SourceUnit:
@@ -134,3 +141,126 @@ async def iter_pdf_record_tasks(
                 completed_unit_id=unit.unit_id,
                 next_unit_index=unit.index + 1,
             )
+
+
+
+def iter_csv_row_units(
+    source_path: str | Path,
+    *,
+    encoding: str = "utf-8-sig",
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Read CSV incrementally, yielding one logical CSV row per source unit.
+
+    The standard CSV reader handles quoted commas and embedded newlines without
+    loading the entire file into memory. Header and row structure stay attached.
+    """
+    path = Path(source_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"CSV source does not exist: {path}")
+    if path.suffix.lower() != ".csv":
+        raise ValueError("CSV row discovery requires a .csv source.")
+
+    metadata = metadata_for(path)
+    with path.open("r", encoding=encoding, newline="") as stream:
+        reader = csv.reader(stream)
+        try:
+            headers = next(reader)
+        except StopIteration:
+            return
+        for row_index, values in enumerate(reader, start=2):
+            row_values = list(values)
+            row_map = {
+                headers[index] if index < len(headers) else f"column_{index + 1}": value
+                for index, value in enumerate(row_values)
+            }
+            text = " | ".join(
+                f"{key}: {value}" for key, value in row_map.items()
+            )
+            region = f"row:{row_index}"
+            block = ContentBlock(
+                block_id=f"csv-row-{row_index}",
+                sequence=0,
+                kind="table",
+                source=SourceLocation(source_region=region),
+                text=text,
+                attributes={
+                    "row_number": row_index,
+                    "headers": list(headers),
+                    "values": row_values,
+                },
+            )
+            extraction = ExtractionResult(
+                metadata=metadata,
+                content_type="csv",
+                text=(ExtractedText(text=text, source_region=region),),
+                blocks=(block,),
+                engine="csv_stream",
+            )
+            yield SourceUnit(
+                unit_id=f"csv:{row_index}",
+                index=row_index - 2,
+                source_kind="csv_row",
+                location={"row_number": row_index, "headers": list(headers)},
+                extraction=extraction,
+            )
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "source_unit_completed",
+                    "completed": row_index - 1,
+                    "detail": f"CSV data row {row_index - 1} read",
+                })
+
+
+def iter_text_chunk_units(
+    source_path: str | Path,
+    *,
+    chunk_size: int = 16_384,
+    encoding: str = "utf-8",
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> Iterator[SourceUnit]:
+    """Read plain text and Markdown in bounded character chunks."""
+    if chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer.")
+    path = Path(source_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Text source does not exist: {path}")
+    if path.suffix.lower() not in {".txt", ".md", ".markdown"}:
+        raise ValueError("Text chunk discovery supports .txt, .md, and .markdown.")
+
+    metadata = metadata_for(path)
+    with path.open("r", encoding=encoding, newline="") as stream:
+        offset = 0
+        chunk_index = 0
+        while chunk := stream.read(chunk_size):
+            end = offset + len(chunk)
+            region = f"characters:{offset}-{end}"
+            block = ContentBlock(
+                block_id=f"text-chunk-{chunk_index}",
+                sequence=0,
+                kind="text",
+                source=SourceLocation(source_region=region),
+                text=chunk,
+            )
+            extraction = ExtractionResult(
+                metadata=metadata,
+                content_type=path.suffix.lower().lstrip("."),
+                text=(ExtractedText(text=chunk, source_region=region),),
+                blocks=(block,),
+                engine="text_stream",
+            )
+            yield SourceUnit(
+                unit_id=f"text:{chunk_index}",
+                index=chunk_index,
+                source_kind="text_chunk",
+                location={"start_character": offset, "end_character": end},
+                extraction=extraction,
+            )
+            chunk_index += 1
+            offset = end
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "source_unit_completed",
+                    "completed": chunk_index,
+                    "detail": f"Text chunk {chunk_index} read through character {offset}",
+                })
