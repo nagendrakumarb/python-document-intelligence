@@ -55,13 +55,52 @@ def _block_text(unit: SourceUnit) -> list[tuple[dict[str, Any], str]]:
     return found
 
 
+def _marker_in_text(text: str) -> tuple[str, str] | None:
+    for line in text.splitlines():
+        match = _QUESTION_START.match(line)
+        if match:
+            number = match.group("keyword_number") or match.group("number")
+            return number, match.group("content").strip()
+    return None
+
+
 def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
-    for _metadata, text in _block_text(unit):
-        for line in text.splitlines():
-            match = _QUESTION_START.match(line)
-            if match:
-                number = match.group("keyword_number") or match.group("number")
-                return number, match.group("content").strip()
+    for metadata, text in _block_text(unit):
+        marker = _marker_in_text(text)
+        if marker is not None:
+            return marker
+
+        # Spreadsheet and table adapters retain cell values separately from
+        # their display text. Inspect those values as a downstream question
+        # policy without changing the domain-neutral source representation.
+        attributes = metadata.get("attributes")
+        if not isinstance(attributes, dict):
+            continue
+        candidates: list[Any] = []
+        values = attributes.get("values")
+        if isinstance(values, (list, tuple)):
+            candidates.extend(values)
+        rows = attributes.get("rows")
+        if isinstance(rows, (list, tuple)):
+            candidates.extend(
+                value
+                for row in rows
+                if isinstance(row, (list, tuple))
+                for value in row
+            )
+        table_structure = attributes.get("table_structure")
+        if isinstance(table_structure, dict):
+            cells = table_structure.get("cells")
+            if isinstance(cells, list):
+                candidates.extend(
+                    cell.get("text", "")
+                    for cell in cells
+                    if isinstance(cell, dict)
+                )
+        for value in candidates:
+            marker = _marker_in_text(str(value or ""))
+            if marker is not None:
+                return marker
     return None
 
 
