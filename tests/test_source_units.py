@@ -654,3 +654,81 @@ def test_document_source_dispatcher_reports_unsupported_progressive_formats(
 
     with pytest.raises(ValueError, match="No progressive source-unit adapter"):
         list(iter_document_source_units(source))
+
+
+
+def test_progressive_table_adapters_share_interpreted_cell_grid(tmp_path: Path):
+    from docx import Document
+    from pptx import Presentation
+    from pptx.util import Inches
+    from openpyxl import Workbook
+
+    from docintel.manager import ContentInterpreter
+    from docintel.models import DocumentContext
+
+    sources = {}
+
+    csv_source = tmp_path / "table.csv"
+    csv_source.write_text("Name,Score\\nAda,10\\n", encoding="utf-8")
+    sources["csv"] = csv_source
+
+    excel_source = tmp_path / "table.xlsx"
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.append(["Name", "Score"])
+    worksheet.append(["Ada", 10])
+    workbook.save(excel_source)
+    workbook.close()
+    sources["excel"] = excel_source
+
+    word_source = tmp_path / "table.docx"
+    document = Document()
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Name"
+    table.cell(0, 1).text = "Score"
+    table.cell(1, 0).text = "Ada"
+    table.cell(1, 1).text = "10"
+    document.save(word_source)
+    sources["word"] = word_source
+
+    powerpoint_source = tmp_path / "table.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    slide.shapes.add_table(
+        2, 2, Inches(1), Inches(1), Inches(5), Inches(2)
+    )
+    ppt_table = slide.shapes[-1].table
+    for row_index, row in enumerate((("Name", "Score"), ("Ada", "10"))):
+        for column_index, value in enumerate(row):
+            ppt_table.cell(row_index, column_index).text = value
+    presentation.save(powerpoint_source)
+    sources["powerpoint"] = powerpoint_source
+
+    for format_name, source in sources.items():
+        units = list(iter_document_source_units(source))
+        table_blocks = [
+            block
+            for unit in units
+            for block in unit.extraction.blocks
+            if block.kind == "table"
+        ]
+        assert table_blocks, format_name
+        block = table_blocks[0]
+        context = DocumentContext(
+            metadata=units[0].extraction.metadata,
+            blocks=(block,),
+        )
+        record = ContentInterpreter().interpret(context)[0]
+        grid = record.attributes["tables"][0]
+
+        assert grid["schema_version"] == 1, format_name
+        assert grid["row_count"] == 2, format_name
+        assert grid["column_count"] == 2, format_name
+        assert grid["rows"][1]["cells"][0]["text"] == "Ada", format_name
+        assert grid["rows"][1]["cells"][1]["text"] == "10", format_name
+        if format_name in {"csv", "excel"}:
+            assert grid["header_row_index"] == 0, format_name
+            assert grid["rows"][0]["cells"][0]["is_column_header"] is True
+        else:
+            assert grid["header_row_index"] is None, format_name
+            assert grid["rows"][0]["cells"][0]["is_column_header"] is None
