@@ -5,7 +5,8 @@ import fitz
 import pytest
 
 from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
-from docintel.source_units import SourceUnit, iter_pdf_page_units
+from docintel.models import DocumentMetadata, ExtractionResult
+from docintel.source_units import SourceUnit, iter_pdf_page_units, iter_pdf_record_tasks
 
 
 class FakePageBackend:
@@ -23,7 +24,15 @@ def _unit(unit_id: str, index: int) -> SourceUnit:
         index=index,
         source_kind="fixture",
         location={"index": index},
-        extraction=SimpleNamespace(),
+        extraction=ExtractionResult(
+            metadata=DocumentMetadata(
+                source_path="fixture.pdf",
+                filename="fixture.pdf",
+                extension=".pdf",
+                size_bytes=1,
+            ),
+            content_type="pdf",
+        ),
     )
 
 
@@ -112,3 +121,66 @@ def test_pdf_page_units_reject_non_pdf_source(tmp_path: Path):
     source.write_text("not a PDF", encoding="utf-8")
     with pytest.raises(ValueError, match="PDF source"):
         list(iter_pdf_page_units(source, backend=FakePageBackend()))
+
+ 
+
+def test_pending_cross_page_record_can_be_restored_after_pause():
+    def detect(units):
+        if len(units) >= 2:
+            return (
+                RecordBoundary(
+                    record_id="cross-page",
+                    payload={"pages": [1, 2]},
+                    consumed_unit_count=2,
+                ),
+            )
+        return ()
+
+    original = IncrementalRecordAssembler(detect)
+    original.add(_unit("page-1", 0))
+    saved = original.pending_state()
+
+    restored = IncrementalRecordAssembler.from_pending_state(detect, saved)
+    assert [unit.unit_id for unit in restored.pending_units] == ["page-1"]
+    tasks = restored.add(_unit("page-2", 1))
+    assert len(tasks) == 1
+    assert tasks[0].unit_ids == ("page-1", "page-2")
+
+
+def test_async_pdf_record_producer_emits_completed_records(tmp_path: Path):
+    source = tmp_path / "two-pages.pdf"
+    document = fitz.open()
+    for page_number in range(2):
+        page = document.new_page()
+        page.insert_text((72, 72), f"Page {page_number + 1}")
+    document.save(source)
+    document.close()
+
+    backend = FakePageBackend()
+
+    def detect(units):
+        if len(units) == 2:
+            return (
+                RecordBoundary(
+                    record_id="two-page-record",
+                    payload={"page_count": 2},
+                    consumed_unit_count=2,
+                ),
+            )
+        return ()
+
+    async def collect():
+        assembler = IncrementalRecordAssembler(detect)
+        return [
+            task async for task in iter_pdf_record_tasks(
+                source, assembler, backend=backend
+            )
+        ]
+
+    import asyncio
+
+    tasks = asyncio.run(collect())
+    assert len(tasks) == 1
+    assert tasks[0].record_id == "two-page-record"
+    assert tasks[0].unit_ids == ("pdf:1", "pdf:2")
+    assert backend.pages == [1, 2]
