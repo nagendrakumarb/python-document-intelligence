@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import csv
+import re
+from dataclasses import replace
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -166,39 +168,108 @@ def iter_pdf_content_block_units(
                 table for table in extraction.tables
                 if table.get("id") in related_ids
             )
-            text = block.text
-            text_segments = (
-                (ExtractedText(
-                    text=text,
-                    page_number=page_unit.location["page_number"],
-                    source_region=block.source.source_region,
-                ),)
-                if text
-                else ()
+
+            # A single Docling text/ OCR block can contain several numbered
+            # questions. Split only at clear line-start markers, retaining the
+            # original block metadata and any visual/image relationship.
+            source_text = block.text or "\n".join(
+                observation.text for observation in block.text_observations
             )
-            block_extraction = ExtractionResult(
-                metadata=extraction.metadata,
-                content_type=extraction.content_type,
-                text=text_segments,
-                tables=selected_tables,
-                images=selected_images,
-                warnings=extraction.warnings,
-                engine=extraction.engine,
-                blocks=selected_blocks,
-            )
-            yield SourceUnit(
-                unit_id=f"{page_unit.unit_id}:block:{block_index}",
-                index=(page_unit.index * 1_000_000) + block_index,
-                source_kind="pdf_content_block",
-                location={
-                    "page_number": page_unit.location["page_number"],
-                    "block_index": block_index,
-                    "block_id": block.block_id,
-                    "kind": block.kind,
-                    "bounding_box": block.source.bounding_box,
-                },
-                extraction=block_extraction,
-            )
+            fragments = _split_numbered_question_text(source_text)
+            for fragment_index, fragment in enumerate(fragments):
+                fragment_block = replace(
+                    block,
+                    block_id=(
+                        block.block_id
+                        if len(fragments) == 1
+                        else f"{block.block_id}:question:{fragment_index}"
+                    ),
+                    text=fragment if block.text is not None else None,
+                    text_observations=(
+                        ()
+                        if block.text_observations
+                        else block.text_observations
+                    ),
+                    source=replace(
+                        block.source,
+                        source_region=(
+                            f"{block.source.source_region}:question:{fragment_index}"
+                            if len(fragments) > 1 and block.source.source_region
+                            else block.source.source_region
+                        ),
+                    ),
+                    attributes={
+                        **(block.attributes or {}),
+                        **({"source_block_id": block.block_id} if len(fragments) > 1 else {}),
+                    },
+                )
+                fragment_blocks = tuple(
+                    fragment_block if candidate.block_id == block.block_id else candidate
+                    for candidate in selected_blocks
+                )
+                text_segments = (
+                    (ExtractedText(
+                        text=fragment,
+                        page_number=page_unit.location["page_number"],
+                        source_region=fragment_block.source.source_region,
+                    ),)
+                    if fragment
+                    else ()
+                )
+                block_extraction = ExtractionResult(
+                    metadata=extraction.metadata,
+                    content_type=extraction.content_type,
+                    text=text_segments,
+                    tables=selected_tables,
+                    images=selected_images,
+                    warnings=extraction.warnings,
+                    engine=extraction.engine,
+                    blocks=fragment_blocks,
+                )
+                yield SourceUnit(
+                    unit_id=(
+                        f"{page_unit.unit_id}:block:{block_index}"
+                        + (f":part:{fragment_index}" if len(fragments) > 1 else "")
+                    ),
+                    index=(page_unit.index * 1_000_000) + (block_index * 1_000) + fragment_index,
+                    source_kind="pdf_content_block",
+                    location={
+                        "page_number": page_unit.location["page_number"],
+                        "block_index": block_index,
+                        "fragment_index": fragment_index,
+                        "block_id": block.block_id,
+                        "kind": block.kind,
+                        "bounding_box": block.source.bounding_box,
+                    },
+                    extraction=block_extraction,
+                )
+
+
+
+_QUESTION_MARKER_LINE = re.compile(
+    r"^\\s*(?:(?:question|q)\\s*)?\\d{1,4}\\s*[.)/:\\-]\\s*",
+    re.IGNORECASE,
+)
+
+
+def _split_numbered_question_text(text: str) -> tuple[str, ...]:
+    """Split a block at multiple unambiguous numbered question starts."""
+    lines = text.splitlines(keepends=True)
+    starts = [
+        index for index, line in enumerate(lines)
+        if _QUESTION_MARKER_LINE.match(line)
+    ]
+    if len(starts) < 2:
+        return (text,)
+    fragments: list[str] = []
+    prefix = "".join(lines[:starts[0]])
+    for index, start in enumerate(starts):
+        end = starts[index + 1] if index + 1 < len(starts) else len(lines)
+        fragment = "".join(lines[start:end])
+        if index == 0 and prefix.strip():
+            fragment = prefix + fragment
+        fragments.append(fragment)
+    return tuple(fragments)
 
 
 def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
