@@ -1,7 +1,11 @@
 """Python Document Intelligence public package."""
 
 from docintel.core import DocumentIntelligence
-from docintel.manager import ContentInterpreter, ContextualProcessingManager, DocumentIntelligenceManager
+from docintel.manager import (
+    ContentInterpreter,
+    ContextualProcessingManager,
+    DocumentIntelligenceManager,
+)
 from docintel.models import (
     ContentBlock,
     ContentRecord,
