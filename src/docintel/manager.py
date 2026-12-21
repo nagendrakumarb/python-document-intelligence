@@ -89,6 +89,22 @@ class ContentInterpreter:
     provider and are never guessed from file format or numbering patterns.
     """
 
+    _SOURCE_ROLE_MAP: ClassVar[dict[str, str]] = {
+        "title": "title",
+        "section_header": "heading",
+        "paragraph": "paragraph",
+        "text": "text",
+        "list_item": "list_item",
+        "caption": "caption",
+        "footnote": "footnote",
+        "page_header": "page_header",
+        "page_footer": "page_footer",
+        "formula": "formula",
+        "code": "code",
+        "picture": "figure",
+        "chart": "chart",
+    }
+
     _RECORD_TYPES: ClassVar[dict[str, str]] = {
         "text": "text_block",
         "table": "table",
@@ -161,6 +177,19 @@ class ContentInterpreter:
             ]
             confidence = sum(observations) / len(observations) if observations else None
             kinds = tuple(dict.fromkeys(block.kind for block in component))
+            semantic_roles = tuple(dict.fromkeys(
+                role
+                for block in component
+                if block.attributes
+                for role in (
+                    str(block.attributes.get("semantic_role") or "").strip().lower(),
+                    self._SOURCE_ROLE_MAP.get(
+                        str(block.attributes.get("docling_label") or "").strip().lower(),
+                        "",
+                    ),
+                )
+                if role
+            ))
             record_type = (
                 self._RECORD_TYPES[kinds[0]]
                 if len(component) == 1
@@ -199,6 +228,7 @@ class ContentInterpreter:
                     confidence=confidence,
                     requires_human_review=requires_review,
                     relationships=relationships,
+                    semantic_roles=semantic_roles,
                     attributes=attributes,
                 )
             )
