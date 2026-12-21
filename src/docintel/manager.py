@@ -150,6 +150,7 @@ class ContentInterpreter:
             components.setdefault(find(block.block_id), []).append(block)
 
         records: list[ContentRecord] = []
+        section_stack: list[dict[str, object]] = []
         for component in sorted(components.values(), key=lambda items: items[0].sequence):
             component_ids = {block.block_id for block in component}
             relationships = tuple(
@@ -199,6 +200,42 @@ class ContentInterpreter:
                 block.kind in {"visual", "composite", "unknown"}
                 for block in component
             ) or bool(unresolved)
+            heading_block = next(
+                (
+                    block for block in component
+                    if any(role in {"title", "heading"} for role in semantic_roles)
+                ),
+                None,
+            )
+            if heading_block is not None:
+                heading_role = next(
+                    (
+                        role for role in semantic_roles
+                        if role in {"title", "heading"}
+                    ),
+                    "heading",
+                )
+                if heading_role == "title":
+                    section_stack.clear()
+                explicit_level = (
+                    heading_block.attributes.get("heading_level")
+                    if heading_block.attributes
+                    else None
+                )
+                level = (
+                    explicit_level
+                    if isinstance(explicit_level, int) and explicit_level > 0
+                    else 1
+                )
+                while section_stack and int(section_stack[-1]["level"]) >= level:
+                    section_stack.pop()
+                heading_text = (heading_block.text or "").strip()
+                if heading_text:
+                    section_stack.append({
+                        "block_id": heading_block.block_id,
+                        "title": heading_text,
+                        "level": level,
+                    })
             attributes: dict[str, object] = {
                 "member_blocks": [
                     {
@@ -213,6 +250,8 @@ class ContentInterpreter:
             }
             if unresolved:
                 attributes["unresolved_relationship_ids"] = list(unresolved)
+            if section_stack:
+                attributes["section_context"] = [dict(item) for item in section_stack]
             records.append(
                 ContentRecord(
                     record_id=(
