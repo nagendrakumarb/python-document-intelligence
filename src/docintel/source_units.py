@@ -213,32 +213,43 @@ async def iter_pdf_record_tasks(
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
     checkpoint: Any = None,
 ):
-    """Yield complete logical records while PDF pages are extracted in a worker.
+    """Yield records from ordered PDF blocks, allowing multiple questions per page.
 
-    Page conversion runs off the event loop so the record handler can continue
-    processing already discovered tasks. Incomplete trailing records remain in
-    the assembler and are never dispatched merely because the PDF ended.
+    All blocks from a page are assembled before that page is checkpointed.
+    Pending cross-page context is saved with the page checkpoint, while each
+    completed question is durably queued by the downstream record pipeline.
     """
-    iterator = iter_pdf_page_units(
+    current_page: int | None = None
+    page_index: int | None = None
+
+    async def save_page(page_number: int, zero_based_index: int) -> None:
+        if checkpoint is not None:
+            checkpoint.save_pending_record(
+                assembler.pending_state(),
+                completed_unit_id=f"pdf:{page_number}",
+                next_unit_index=zero_based_index + 1,
+            )
+
+    iterator = iter_pdf_content_block_units(
         source_path,
         backend=backend,
         start_page=start_page,
-        completed_unit_ids=completed_unit_ids,
         progress_callback=progress_callback,
     )
     while True:
         unit = await asyncio.to_thread(_next_or_end, iterator)
         if unit is None:
             break
+        page_number = int(unit.location.get("page_number", 1))
+        if current_page is not None and page_number != current_page:
+            await save_page(current_page, int(page_index))
+        current_page = page_number
+        page_index = page_number - 1
         for task in assembler.add(unit):
             yield task
-        if checkpoint is not None:
-            checkpoint.save_pending_record(
-                assembler.pending_state(),
-                completed_unit_id=unit.unit_id,
-                next_unit_index=unit.index + 1,
-            )
 
+    if current_page is not None and page_index is not None:
+        await save_page(current_page, page_index)
 
 
 def iter_csv_row_units(
