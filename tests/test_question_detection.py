@@ -21,6 +21,7 @@ def _unit(
     kind: str = "text",
     asset: str | None = None,
     page_number: int | None = None,
+    attributes: dict[str, object] | None = None,
 ) -> SourceUnit:
     page = page_number if page_number is not None else 1 + index // 3
     block = ContentBlock(
@@ -30,6 +31,7 @@ def _unit(
         source=SourceLocation(page_number=page, source_region=f"block:{index}"),
         text=text or None,
         asset_id=asset,
+        attributes=attributes,
     )
     return SourceUnit(
         unit_id=f"pdf:page:{page}:block:{index}",
@@ -163,3 +165,32 @@ def test_generic_assembler_does_not_flush_without_explicit_finalizer():
     assembler.add(_unit(0, "1. Keep me pending."))
     assert assembler.flush() == ()
     assert len(assembler.pending_units) == 1
+
+
+
+def test_question_markers_are_detected_inside_csv_and_spreadsheet_cells():
+    units = (
+        _unit(
+            0,
+            "Question: Question 1: What is the first value?",
+            kind="table",
+            attributes={
+                "headers": ["Question", "Answer"],
+                "values": ["Question 1: What is the first value?", "One"],
+            },
+        ),
+        _unit(
+            1,
+            "Question: Question 2: What is the second value?",
+            kind="table",
+            attributes={
+                "headers": ["Question", "Answer"],
+                "values": ["Question 2: What is the second value?", "Two"],
+            },
+        ),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    assert "What is the first value?" in completed[0].payload["text"]
