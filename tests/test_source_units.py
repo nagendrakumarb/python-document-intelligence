@@ -626,9 +626,12 @@ def test_document_source_dispatcher_routes_text_and_csv_without_domain_assumptio
     tmp_path: Path,
 ):
     text_source = tmp_path / "report.md"
-    text_source.write_text("# Annual report\\nRevenue increased.", encoding="utf-8")
+    text_source.write_text("""# Annual report
+Revenue increased.""", encoding="utf-8")
     csv_source = tmp_path / "data.csv"
-    csv_source.write_text("Name,Value\\nRevenue,42\\n", encoding="utf-8")
+    csv_source.write_text("""Name,Value
+Revenue,42
+""", encoding="utf-8")
 
     text_units = list(iter_document_source_units(text_source, text_chunk_size=12))
     csv_units = list(iter_document_source_units(csv_source))
@@ -636,7 +639,8 @@ def test_document_source_dispatcher_routes_text_and_csv_without_domain_assumptio
     assert text_units
     assert all(unit.source_kind == "text_chunk" for unit in text_units)
     assert "".join(unit.extraction.full_text for unit in text_units) == (
-        "# Annual report\\nRevenue increased."
+        """# Annual report
+Revenue increased."""
     )
     assert len(csv_units) == 1
     assert csv_units[0].source_kind == "csv_row"
@@ -669,7 +673,9 @@ def test_progressive_table_adapters_share_interpreted_cell_grid(tmp_path: Path):
     sources = {}
 
     csv_source = tmp_path / "table.csv"
-    csv_source.write_text("Name,Score\\nAda,10\\n", encoding="utf-8")
+    csv_source.write_text("""Name,Score
+Ada,10
+""", encoding="utf-8")
     sources["csv"] = csv_source
 
     excel_source = tmp_path / "table.xlsx"
