@@ -174,11 +174,26 @@ def iter_pdf_content_block_units(
             source_text = block.text or "\n".join(
                 observation.text for observation in block.text_observations
             )
-            fragments = (
-                _split_numbered_question_text(source_text)
-                if block.text is not None
-                else (source_text,)
-            )
+            if block.text is not None:
+                fragments = _split_numbered_question_text(source_text)
+                fragment_observations = [block.text_observations] * len(fragments)
+            elif block.text_observations:
+                # OCR text often arrives as observations attached to an image.
+                # Split those observations without detaching their engine,
+                # confidence, or visual-block relationship.
+                split_observations = [
+                    (observation, fragment)
+                    for observation in block.text_observations
+                    for fragment in _split_numbered_question_text(observation.text)
+                ]
+                fragments = tuple(fragment for _, fragment in split_observations)
+                fragment_observations = [
+                    (replace(observation, text=fragment),)
+                    for observation, fragment in split_observations
+                ]
+            else:
+                fragments = (source_text,)
+                fragment_observations = [block.text_observations]
             for fragment_index, fragment in enumerate(fragments):
                 fragment_block = replace(
                     block,
@@ -188,7 +203,7 @@ def iter_pdf_content_block_units(
                         else f"{block.block_id}:question:{fragment_index}"
                     ),
                     text=fragment if block.text is not None else None,
-                    text_observations=block.text_observations,
+                    text_observations=fragment_observations[fragment_index],
                     source=replace(
                         block.source,
                         source_region=(
