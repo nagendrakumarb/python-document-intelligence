@@ -17,6 +17,7 @@ from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.source_units import (
     SourceUnit,
     iter_csv_row_units,
+    iter_document_source_units,
     iter_excel_row_units,
     iter_pdf_page_units,
     iter_pdf_record_tasks,
@@ -618,3 +619,38 @@ def test_pdf_content_block_with_multiple_questions_is_split_into_ordered_units(t
     assert units[0].extraction.full_text.startswith("1. First question?")
     assert units[1].extraction.full_text.startswith("2. Second question?")
     assert [unit.index for unit in units] == sorted(unit.index for unit in units)
+
+
+
+def test_document_source_dispatcher_routes_text_and_csv_without_domain_assumptions(
+    tmp_path: Path,
+):
+    text_source = tmp_path / "report.md"
+    text_source.write_text("# Annual report\\nRevenue increased.", encoding="utf-8")
+    csv_source = tmp_path / "data.csv"
+    csv_source.write_text("Name,Value\\nRevenue,42\\n", encoding="utf-8")
+
+    text_units = list(iter_document_source_units(text_source, text_chunk_size=12))
+    csv_units = list(iter_document_source_units(csv_source))
+
+    assert text_units
+    assert all(unit.source_kind == "text_chunk" for unit in text_units)
+    assert "".join(unit.extraction.full_text for unit in text_units) == (
+        "# Annual report\\nRevenue increased."
+    )
+    assert len(csv_units) == 1
+    assert csv_units[0].source_kind == "csv_row"
+    assert csv_units[0].extraction.blocks[0].attributes["headers"] == [
+        "Name",
+        "Value",
+    ]
+
+
+def test_document_source_dispatcher_reports_unsupported_progressive_formats(
+    tmp_path: Path,
+):
+    source = tmp_path / "legacy.doc"
+    source.write_bytes(b"legacy Word document")
+
+    with pytest.raises(ValueError, match="No progressive source-unit adapter"):
+        list(iter_document_source_units(source))
