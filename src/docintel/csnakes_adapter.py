@@ -85,8 +85,8 @@ def extract_questions_jsonl_with_progress(
     stop_path: str,
     checkpoint_path: str,
 ) -> str:
-    """Stream completed PDF questions to JSONL while later pages are extracted."""
-    from docintel.incremental import run_pdf_question_pipeline
+    """Stream completed question records while later source units are processed."""
+    from docintel.incremental import run_document_question_pipeline
 
     progress_file = Path(progress_path)
     stop_file = Path(stop_path)
@@ -125,7 +125,7 @@ def extract_questions_jsonl_with_progress(
             })
 
         records = asyncio.run(
-            run_pdf_question_pipeline(
+            run_document_question_pipeline(
                 source_path,
                 checkpoint_path,
                 handle,
@@ -149,7 +149,7 @@ def extract_questions_jsonl_with_progress(
                 "success": True,
                 "bridge_version": BRIDGE_VERSION,
                 "stopped": True,
-                "message": "Stopped at a safe page boundary; completed records are retained.",
+                "message": "Stopped at a safe source-unit boundary; completed records are retained.",
             },
             ensure_ascii=False,
         )
