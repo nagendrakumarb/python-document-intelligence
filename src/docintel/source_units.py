@@ -110,6 +110,7 @@ async def iter_pdf_record_tasks(
     start_page: int = 1,
     completed_unit_ids: frozenset[str] = frozenset(),
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+    checkpoint: Any = None,
 ):
     """Yield complete logical records while PDF pages are extracted in a worker.
 
@@ -130,3 +131,9 @@ async def iter_pdf_record_tasks(
             break
         for task in assembler.add(unit):
             yield task
+        if checkpoint is not None:
+            checkpoint.save_pending_record(
+                assembler.pending_state(),
+                completed_unit_id=unit.unit_id,
+                next_unit_index=unit.index + 1,
+            )
