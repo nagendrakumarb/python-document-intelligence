@@ -97,3 +97,28 @@ def test_manager_uses_normalized_extractor_blocks(tmp_path) -> None:
     assert analysis.context.blocks[0].kind == "text"
     assert analysis.processing_plan.decisions[0].actions == ("native_text",)
     assert not any("normalization is a required next milestone" in warning for warning in analysis.processing_plan.warnings)
+
+
+
+def test_content_record_is_format_and_domain_neutral() -> None:
+    from docintel.models import ContentRecord
+
+    locations = (
+        SourceLocation(page_number=2, source_region="paragraph-4"),
+        SourceLocation(sheet_name="Summary", source_region="A1:D5"),
+    )
+    record = ContentRecord(
+        record_id="content-001",
+        record_type="table",
+        block_ids=("block-1", "block-2"),
+        source_locations=locations,
+        confidence=0.94,
+        relationships=("caption-1", "footnote-1"),
+        attributes={"heading": "Annual summary"},
+    )
+
+    assert record.record_type == "table"
+    assert record.block_ids == ("block-1", "block-2")
+    assert record.source_locations == locations
+    assert record.relationships == ("caption-1", "footnote-1")
+    assert record.confidence == 0.94
