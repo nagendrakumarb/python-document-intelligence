@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import ClassVar
 
 from docintel.checkpoint import extraction_from_dict, load_checkpoint, save_checkpoint
 from docintel.core import DocumentIntelligence
@@ -88,7 +89,7 @@ class ContentInterpreter:
     provider and are never guessed from file format or numbering patterns.
     """
 
-    _RECORD_TYPES = {
+    _RECORD_TYPES: ClassVar[dict[str, str]] = {
         "text": "text_block",
         "table": "table",
         "image": "figure",
