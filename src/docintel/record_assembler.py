@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from docintel.checkpoint import extraction_from_dict
 from docintel.record_pipeline import RecordTask
 from docintel.source_units import SourceUnit
 
@@ -88,8 +89,51 @@ class IncrementalRecordAssembler:
         return tuple(tasks)
 
     def pending_state(self) -> dict[str, Any]:
-        """Return a JSON-friendly description for durable pause/resume."""
+        """Serialize unfinished source units for durable pause/resume."""
         return {
-            "unit_ids": [unit.unit_id for unit in self._pending_units],
+            "units": [
+                {
+                    "unit_id": unit.unit_id,
+                    "index": unit.index,
+                    "source_kind": unit.source_kind,
+                    "location": unit.location,
+                    "extraction": unit.extraction.to_dict(),
+                }
+                for unit in self._pending_units
+            ],
             "next_unit_index": self._next_unit_index,
         }
+
+    @classmethod
+    def from_pending_state(
+        cls,
+        boundary_detector: BoundaryDetector,
+        state: dict[str, Any] | None,
+    ) -> "IncrementalRecordAssembler":
+        """Restore unfinished units after validating their serialized shape."""
+        if not state:
+            return cls(boundary_detector)
+        raw_units = state.get("units", [])
+        if not isinstance(raw_units, list):
+            raise ValueError("Pending assembler state must contain a units list.")
+        units: list[SourceUnit] = []
+        for item in raw_units:
+            if not isinstance(item, dict) or not isinstance(item.get("extraction"), dict):
+                raise ValueError("Pending source unit is malformed.")
+            units.append(
+                SourceUnit(
+                    unit_id=str(item["unit_id"]),
+                    index=int(item["index"]),
+                    source_kind=str(item["source_kind"]),
+                    location=dict(item.get("location") or {}),
+                    extraction=extraction_from_dict(item["extraction"]),
+                )
+            )
+        next_index = int(state.get("next_unit_index", 0))
+        if units and next_index <= units[-1].index:
+            raise ValueError("Pending assembler next_unit_index is inconsistent.")
+        return cls(
+            boundary_detector,
+            pending_units=tuple(units),
+            next_unit_index=next_index,
+        )
