@@ -193,3 +193,64 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
     assert handled == ["r1", "r2", "r2"]  # Uncommitted r2 is safely retried after cancellation.
     assert [item[0] for item in checkpoint.commits] == ["r1", "r2"]
     assert not checkpoint.pending_tasks
+
+
+def test_handler_failure_preserves_committed_records_and_retries_pending_task():
+    checkpoint = MemoryCheckpoint()
+    handled: list[str] = []
+    published: list[dict] = []
+    fail_second = [True]
+
+    async def producer():
+        yield RecordTask("r1", ("u1",), {"raw": "one"}, 1)
+        yield RecordTask("r2", ("u2",), {"raw": "two"}, 2)
+        await asyncio.Event().wait()
+
+    async def handler(task):
+        handled.append(task.record_id)
+        if task.record_id == "r2" and fail_second[0]:
+            raise RuntimeError("simulated extraction worker failure")
+        return {"id": task.record_id, "value": task.payload["raw"]}
+
+    async def publish(result):
+        published.append(result)
+
+    async def failed_run():
+        try:
+            await run_record_pipeline(
+                producer, handler, checkpoint=checkpoint, publish=publish,
+                queue_capacity=1
+            )
+        except RuntimeError as exc:
+            assert str(exc) == "simulated extraction worker failure"
+        else:
+            raise AssertionError("Expected the record handler failure to escape")
+
+    asyncio.run(failed_run())
+
+    # r1 was committed and published before r2 failed. r2 remains durable.
+    assert [item[0] for item in checkpoint.commits] == ["r1"]
+    assert [item["record_id"] for item in checkpoint.pending_tasks] == ["r2"]
+    assert published == [{"id": "r1", "value": "one"}]
+
+    fail_second[0] = False
+
+    async def resumed_producer():
+        if False:
+            yield RecordTask("unused", (), {}, 0)
+
+    resumed = asyncio.run(
+        run_record_pipeline(
+            resumed_producer, handler, checkpoint=checkpoint, publish=publish,
+            queue_capacity=1
+        )
+    )
+
+    assert resumed == [{"id": "r2", "value": "two"}]
+    assert handled == ["r1", "r2", "r2"]
+    assert [item[0] for item in checkpoint.commits] == ["r1", "r2"]
+    assert published == [
+        {"id": "r1", "value": "one"},
+        {"id": "r2", "value": "two"},
+    ]
+    assert not checkpoint.pending_tasks
