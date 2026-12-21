@@ -1,0 +1,114 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+import fitz
+import pytest
+
+from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
+from docintel.source_units import SourceUnit, iter_pdf_page_units
+
+
+class FakePageBackend:
+    def __init__(self):
+        self.pages = []
+
+    def extract_page(self, path, page_number):
+        self.pages.append(page_number)
+        return SimpleNamespace(page_number=page_number)
+
+
+def _unit(unit_id: str, index: int) -> SourceUnit:
+    return SourceUnit(
+        unit_id=unit_id,
+        index=index,
+        source_kind="fixture",
+        location={"index": index},
+        extraction=SimpleNamespace(),
+    )
+
+
+def test_record_assembler_holds_cross_page_record_until_boundary_is_confirmed():
+    def detect(units):
+        # This fixture record ends only after the second page arrives.
+        if len(units) >= 2:
+            return (
+                RecordBoundary(
+                    record_id="record-1",
+                    payload={"source_pages": [unit.index + 1 for unit in units[:2]]},
+                    consumed_unit_count=2,
+                ),
+            )
+        return ()
+
+    assembler = IncrementalRecordAssembler(detect)
+    assert assembler.add(_unit("page-1", 0)) == ()
+    assert [unit.unit_id for unit in assembler.pending_units] == ["page-1"]
+
+    tasks = assembler.add(_unit("page-2", 1))
+    assert len(tasks) == 1
+    assert tasks[0].record_id == "record-1"
+    assert tasks[0].unit_ids == ("page-1", "page-2")
+    assert tasks[0].payload == {"source_pages": [1, 2]}
+    assert tasks[0].next_unit_index == 2
+    assert assembler.pending_units == ()
+
+
+def test_record_assembler_keeps_trailing_units_for_the_next_record():
+    def detect(units):
+        if len(units) >= 2:
+            return (
+                RecordBoundary(
+                    record_id="record-1",
+                    payload={"value": "first"},
+                    consumed_unit_count=2,
+                ),
+            )
+        return ()
+
+    assembler = IncrementalRecordAssembler(detect)
+    tasks = assembler.add(_unit("unit-1", 0))
+    assert tasks == ()
+    tasks = assembler.add(_unit("unit-2", 1))
+    assert len(tasks) == 1
+    assert assembler.pending_units == ()
+
+
+def test_record_assembler_rejects_invalid_consumed_unit_count():
+    assembler = IncrementalRecordAssembler(
+        lambda units: (
+            RecordBoundary("bad", {}, consumed_unit_count=0),
+        )
+    )
+    with pytest.raises(ValueError, match="consumed_unit_count"):
+        assembler.add(_unit("unit-1", 0))
+
+
+def test_pdf_page_units_extract_one_page_at_a_time_and_skip_completed_pages(tmp_path: Path):
+    source = tmp_path / "three-pages.pdf"
+    document = fitz.open()
+    for page_number in range(3):
+        page = document.new_page()
+        page.insert_text((72, 72), f"Page {page_number + 1}")
+    document.save(source)
+    document.close()
+
+    backend = FakePageBackend()
+    units = list(
+        iter_pdf_page_units(
+            source,
+            backend=backend,
+            completed_unit_ids=frozenset({"pdf:1"}),
+        )
+    )
+
+    assert backend.pages == [2, 3]
+    assert [unit.unit_id for unit in units] == ["pdf:2", "pdf:3"]
+    assert [unit.location["page_number"] for unit in units] == [2, 3]
+    assert [unit.index for unit in units] == [1, 2]
+
+
+def test_pdf_page_units_reject_non_pdf_source(tmp_path: Path):
+    source = tmp_path / "sample.txt"
+    source.write_text("not a PDF", encoding="utf-8")
+    with pytest.raises(ValueError, match="PDF source"):
+        list(iter_pdf_page_units(source, backend=FakePageBackend()))
