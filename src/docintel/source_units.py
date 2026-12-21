@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
 from docintel.docling_backend import DoclingBackend
 from docintel.models import ExtractionResult
 
@@ -91,7 +90,6 @@ def iter_pdf_page_units(
                 "total": total_pages,
                 "detail": f"PDF page {page_number} extracted",
             })
-
 
 
 def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
