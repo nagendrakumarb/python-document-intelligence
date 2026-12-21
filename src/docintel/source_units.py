@@ -175,7 +175,11 @@ def iter_pdf_content_block_units(
             source_text = block.text or "\n".join(
                 observation.text for observation in block.text_observations
             )
-            fragments = _split_numbered_question_text(source_text)
+            fragments = (
+                _split_numbered_question_text(source_text)
+                if block.text is not None
+                else (source_text,)
+            )
             for fragment_index, fragment in enumerate(fragments):
                 fragment_block = replace(
                     block,
@@ -185,11 +189,7 @@ def iter_pdf_content_block_units(
                         else f"{block.block_id}:question:{fragment_index}"
                     ),
                     text=fragment if block.text is not None else None,
-                    text_observations=(
-                        ()
-                        if block.text_observations
-                        else block.text_observations
-                    ),
+                    text_observations=block.text_observations,
                     source=replace(
                         block.source,
                         source_region=(
@@ -247,7 +247,7 @@ def iter_pdf_content_block_units(
 
 
 _QUESTION_MARKER_LINE = re.compile(
-    r"^\\s*(?:(?:question|q)\\s*)?\\d{1,4}\\s*[.)/:\\-]\\s*",
+    r"^\s*(?:(?:question|q)\s*)?\d{1,4}\s*[.)/:\-]\s*",
     re.IGNORECASE,
 )
 
