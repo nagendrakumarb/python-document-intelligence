@@ -76,6 +76,8 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
     blocks: list[dict[str, Any]] = []
     text_parts: list[str] = []
     visual_ids: list[str] = []
+    images: list[dict[str, Any]] = []
+    seen_images: set[str] = set()
     for unit in units:
         for metadata, text in _block_text(unit):
             blocks.append({**metadata, "text": text})
@@ -83,6 +85,14 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
                 text_parts.append(text)
             if metadata["kind"] in {"image", "visual", "composite"}:
                 visual_ids.append(metadata["asset_id"] or metadata["block_id"])
+        for image in unit.extraction.images:
+            image_id = str(image.get("id") or "")
+            if image_id and image_id not in seen_images:
+                seen_images.add(image_id)
+                images.append({
+                    **image,
+                    "source_page": unit.location.get("page_number"),
+                })
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
     options = [line for line in lines if _OPTION_LINE.match(line)]
@@ -105,6 +115,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
             for unit in units
         ],
         "visual_asset_ids": visual_ids,
+        "images": images,
         "options": options,
         "answers": answers,
         "explanations": explanations,
