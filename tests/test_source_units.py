@@ -470,3 +470,50 @@ def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Pa
     )
     assert units[0].extraction.text[0].text == "1. First question?"
     assert units[2].extraction.text[0].text == "2. Second question?"
+
+
+
+def test_pdf_content_block_with_multiple_questions_is_split_into_ordered_units(tmp_path: Path):
+    from docintel.source_units import iter_pdf_content_block_units
+
+    source = tmp_path / "two-questions-one-block.pdf"
+    document = fitz.open()
+    document.new_page()
+    document.save(source)
+    document.close()
+
+    metadata = DocumentMetadata(
+        source_path=str(source),
+        filename=source.name,
+        extension=".pdf",
+        size_bytes=source.stat().st_size,
+    )
+    combined = ContentBlock(
+        block_id="combined-questions",
+        sequence=0,
+        kind="text",
+        source=SourceLocation(page_number=1, source_region="paragraph:1"),
+        text=(
+            "1. First question?\\nA) One\\nB) Two\\n"
+            "2. Second question?\\nA) Three\\nB) Four"
+        ),
+    )
+    extraction = ExtractionResult(
+        metadata=metadata,
+        content_type="pdf",
+        blocks=(combined,),
+        engine="fixture",
+    )
+
+    class OnePageBackend:
+        def extract_page(self, path, page_number):
+            return extraction
+
+    units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
+
+    assert len(units) == 2
+    assert units[0].unit_id.endswith(":part:0")
+    assert units[1].unit_id.endswith(":part:1")
+    assert units[0].extraction.full_text.startswith("1. First question?")
+    assert units[1].extraction.full_text.startswith("2. Second question?")
+    assert [unit.index for unit in units] == sorted(unit.index for unit in units)
