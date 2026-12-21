@@ -1,8 +1,9 @@
-"""Conservative question-boundary detection over ordered document source units."""
+""""Conservative question-boundary detection over ordered document source units."""
 
 from __future__ import annotations
 
 import hashlib
+import itertools
 import re
 from typing import Any
 
@@ -10,12 +11,12 @@ from docintel.record_assembler import RecordBoundary
 from docintel.source_units import SourceUnit
 
 _QUESTION_START = re.compile(
-    r"^\s*(?:(?:question|q)\s*)?(\d{1,4})\s*[.)/:\-]\s*(.*)$",
+    r"^\\s*(?:(?:question|q)\\s*)?(\\d{1,4})\\s*[.)/:\\-]\\s*(.*)$",
     re.IGNORECASE,
 )
-_OPTION_LINE = re.compile(r"^\s*(?:\(?[A-Da-d]\)?[.)]|[A-Da-d][.)])\s+")
-_ANSWER_LINE = re.compile(r"^\s*(?:correct\s+answer|answer|ans)\s*[:.)\-]", re.IGNORECASE)
-_EXPLANATION_LINE = re.compile(r"^\s*(?:explanation|solution|reason)\s*[:.)\-]", re.IGNORECASE)
+_OPTION_LINE = re.compile(r"^\\s*(?:\\(?[A-Da-d]\\)?[.)]|[A-Da-d][.)])\\s+")
+_ANSWER_LINE = re.compile(r"^\\s*(?:correct\\s+answer|answer|ans)\\s*[:.)\\-]", re.IGNORECASE)
+_EXPLANATION_LINE = re.compile(r"^\\s*(?:explanation|solution|reason)\\s*[:.)\\-]", re.IGNORECASE)
 
 
 def _block_text(unit: SourceUnit) -> list[tuple[dict[str, Any], str]]:
@@ -23,8 +24,8 @@ def _block_text(unit: SourceUnit) -> list[tuple[dict[str, Any], str]]:
     for block in unit.extraction.blocks:
         text = block.text or ""
         if block.text_observations:
-            observed = "\n".join(item.text for item in block.text_observations)
-            text = "\n".join(part for part in (text, observed) if part)
+            observed = "\\n".join(item.text for item in block.text_observations)
+            text = "\\n".join(part for part in (text, observed) if part)
         if text.strip():
             found.append(({
                 "block_id": block.block_id,
@@ -97,7 +98,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
     return {
         "record_type": "question",
         "ordinal": ordinal,
-        "text": "\n".join(text_parts),
+        "text": "\\n".join(text_parts),
         "blocks": blocks,
         "source_units": [
             {"unit_id": unit.unit_id, "source_kind": unit.source_kind, "location": unit.location}
@@ -121,7 +122,7 @@ def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBou
         if (marker := _question_start(unit)) is not None
     ]
     boundaries: list[RecordBoundary] = []
-    for ordinal, ((start, _), (next_start, _)) in enumerate(zip(starts, starts[1:]), start=1):
+    for ordinal, ((start, _), (next_start, _)) in enumerate(itertools.pairwise(starts), start=1):
         if next_start > start:
             record_units = units[start:next_start]
             boundaries.append(RecordBoundary(
@@ -150,3 +151,4 @@ def finalize_question_record(units: tuple[SourceUnit, ...]) -> RecordBoundary | 
         payload=_record_payload(units, ordinal, "finalized_at_end_of_document"),
         consumed_unit_count=len(units),
     )
+"
