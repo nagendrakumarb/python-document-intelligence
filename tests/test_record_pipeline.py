@@ -145,14 +145,17 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
 
     async def handler(task):
         handled.append(task.record_id)
-        if task.record_id == "r1":
-            first_record_committed.set()
         return {"id": task.record_id, "value": task.payload["raw"]}
+
+    def publish(result):
+        if result["id"] == "r1":
+            first_record_committed.set()
 
     async def interrupted_run():
         pipeline = asyncio.create_task(
             run_record_pipeline(
-                producer, handler, checkpoint=checkpoint, queue_capacity=1
+                producer, handler, checkpoint=checkpoint, publish=publish,
+                queue_capacity=1
             )
         )
         await first_record_committed.wait()
