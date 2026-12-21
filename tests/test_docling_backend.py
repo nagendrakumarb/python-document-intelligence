@@ -97,6 +97,8 @@ def test_docling_adapter_preserves_native_document_and_provenance(tmp_path: Path
     assert result.tables[0]["cells"][0]["start_column"] == 0
     assert result.tables[0]["cells"][1]["start_column"] == 1
     assert result.tables[0]["cells"][0]["is_column_header"] is True
+    assert result.blocks[1].attributes["table_structure"]["cells"] == result.tables[0]["cells"]
+    assert result.blocks[1].attributes["table_structure"]["markdown"] == "| A | B |"
     assert result.images[0]["id"] == "#/pictures/0"
     assert result.images[0]["mime_type"] == "image/png"
     assert result.images[0]["data_base64"] == "ZmFrZS1wbmctcGF5bG9hZA=="
