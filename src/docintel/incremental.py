@@ -132,6 +132,49 @@ async def run_pdf_record_pipeline(
     )
 
 
+
+
+
+async def run_document_question_pipeline(
+    source_path: str | Path,
+    checkpoint_path: str | Path,
+    handler: RecordHandler,
+    *,
+    backend: DoclingBackend | None = None,
+    publish: RecordPublisher | None = None,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+    queue_capacity: int = 2,
+) -> list[dict[str, Any]]:
+    """Apply question interpretation to any registered source format.
+
+    Question interpretation is an application-level policy over the generic
+    document pipeline; the source dispatcher itself remains domain-neutral.
+    EasyOCR is selected by default for PDFs, while other formats use their
+    native progressive adapters.
+    """
+    from docintel.question_detection import (
+        detect_question_boundaries,
+        finalize_question_record,
+    )
+
+    progressive_backend = backend
+    if progressive_backend is None and Path(source_path).suffix.lower() == ".pdf":
+        progressive_backend = DoclingBackend(
+            options=DoclingOptions(ocr_engine="easyocr", languages=("en",))
+        )
+    return await run_document_record_pipeline(
+        source_path,
+        checkpoint_path,
+        detect_question_boundaries,
+        handler,
+        backend=progressive_backend,
+        publish=publish,
+        progress_callback=progress_callback,
+        queue_capacity=queue_capacity,
+        finalizer=finalize_question_record,
+    )
+
+
 async def run_pdf_question_pipeline(
     source_path: str | Path,
     checkpoint_path: str | Path,
