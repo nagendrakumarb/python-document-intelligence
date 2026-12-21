@@ -835,6 +835,8 @@ def test_generic_question_pipeline_processes_word_paragraph_records(tmp_path: Pa
 
 
 def test_generic_question_pipeline_recognizes_csv_question_cells(tmp_path: Path):
+    from docintel.incremental import run_document_question_pipeline
+
     source = tmp_path / "questions.csv"
     source.write_text("""Question,Option A,Option B,Answer
 Question 1: First question?,One,Two,A
