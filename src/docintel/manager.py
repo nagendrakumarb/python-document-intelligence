@@ -217,18 +217,20 @@ class ContentInterpreter:
                 )
                 if heading_role == "title":
                     section_stack.clear()
-                explicit_level = (
-                    heading_block.attributes.get("heading_level")
-                    if heading_block.attributes
-                    else None
-                )
-                level = (
-                    explicit_level
-                    if isinstance(explicit_level, int) and explicit_level > 0
-                    else 1
-                )
-                while section_stack and int(section_stack[-1]["level"]) >= level:
-                    section_stack.pop()
+                    level = 0
+                else:
+                    explicit_level = (
+                        heading_block.attributes.get("heading_level")
+                        if heading_block.attributes
+                        else None
+                    )
+                    level = (
+                        explicit_level
+                        if isinstance(explicit_level, int) and explicit_level > 0
+                        else 1
+                    )
+                    while section_stack and int(section_stack[-1]["level"]) >= level:
+                        section_stack.pop()
                 heading_text = (heading_block.text or "").strip()
                 if heading_text:
                     section_stack.append({
