@@ -75,9 +75,28 @@ async def run_record_pipeline(
     completed: list[dict[str, Any]] = []
 
     async def produce() -> None:
+        if checkpoint is not None:
+            for item in checkpoint.pending_tasks:
+                await queue.put(
+                    RecordTask(
+                        record_id=item["record_id"],
+                        unit_ids=tuple(item["unit_ids"]),
+                        payload=dict(item["payload"]),
+                        next_unit_index=int(item["next_unit_index"]),
+                    )
+                )
         async for task in producer():
             if not isinstance(task, RecordTask):
                 raise TypeError("producer must yield RecordTask instances")
+            if checkpoint is not None:
+                queued = checkpoint.enqueue_task({
+                    "record_id": task.record_id,
+                    "unit_ids": list(task.unit_ids),
+                    "payload": task.payload,
+                    "next_unit_index": task.next_unit_index,
+                })
+                if not queued:
+                    continue
             await queue.put(task)
         await queue.put(_STOP)
 
