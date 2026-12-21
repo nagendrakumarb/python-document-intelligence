@@ -135,6 +135,7 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
     checkpoint = MemoryCheckpoint()
     second_task_enqueued = asyncio.Event()
     first_record_committed = asyncio.Event()
+    second_handler_started = asyncio.Event()
     handled: list[str] = []
 
     async def producer():
@@ -145,6 +146,9 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
 
     async def handler(task):
         handled.append(task.record_id)
+        if task.record_id == "r2":
+            second_handler_started.set()
+            await asyncio.Event().wait()
         return {"id": task.record_id, "value": task.payload["raw"]}
 
     async def publish(result):
@@ -160,7 +164,8 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
         )
         await first_record_committed.wait()
         await second_task_enqueued.wait()
-        # r1 is committed; r2 is durably queued but not yet handled.
+        await second_handler_started.wait()
+        # r1 is committed; r2 is durably queued and its handler is interrupted.
         pipeline.cancel()
         try:
             await pipeline
