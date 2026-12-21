@@ -147,7 +147,7 @@ def test_cancelled_pipeline_resumes_durable_pending_task_without_replaying_commi
         handled.append(task.record_id)
         return {"id": task.record_id, "value": task.payload["raw"]}
 
-    def publish(result):
+    async def publish(result):
         if result["id"] == "r1":
             first_record_committed.set()
 
