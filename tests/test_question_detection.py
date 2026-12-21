@@ -53,7 +53,7 @@ def _unit(
 def test_multiple_questions_are_emitted_when_following_start_confirms_boundary():
     units = (
         _unit(0, "1. What is the first question?"),
-        _unit(1, "A) First\\nB) Second\\nCorrect answer: A\\nExplanation: because"),
+        _unit(1, "A) First\nB) Second\nCorrect answer: A\nExplanation: because"),
         _unit(2, "2. What is the second question?"),
     )
     assembler = IncrementalRecordAssembler(detect_question_boundaries)
@@ -75,7 +75,7 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
     units = (
         _unit(0, "Question 1: Identify the object shown."),
         _unit(1, kind="image", asset="diagram-1"),
-        _unit(2, "Choose one option.\\nA) Circle\\nB) Square", page_number=2),
+        _unit(2, "Choose one option.\nA) Circle\nB) Square", page_number=2),
         _unit(3, "Question 2: Next question."),
     )
     assembler = IncrementalRecordAssembler(detect_question_boundaries)
@@ -93,7 +93,7 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
 def test_option_labels_do_not_create_question_boundaries():
     units = (
         _unit(0, "1. Select the correct statement."),
-        _unit(1, "A) First option\\nB) Second option\\nC) Third option\\nD) Fourth option"),
+        _unit(1, "A) First option\nB) Second option\nC) Third option\nD) Fourth option"),
     )
     assembler = IncrementalRecordAssembler(detect_question_boundaries)
     for unit in units:
@@ -121,7 +121,7 @@ def test_record_id_is_stable_for_same_source_and_start_unit():
 def test_final_question_is_emitted_only_on_explicit_end_of_document_flush():
     units = (
         _unit(0, "1. Final question?"),
-        _unit(1, "A) Yes\\nB) No\\nCorrect answer: A"),
+        _unit(1, "A) Yes\nB) No\nCorrect answer: A"),
     )
     assembler = IncrementalRecordAssembler(
         detect_question_boundaries,
