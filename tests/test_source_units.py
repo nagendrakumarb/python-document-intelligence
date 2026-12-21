@@ -4,7 +4,7 @@ from pathlib import Path
 import fitz
 import pytest
 
-from docintel.incremental import run_pdf_record_pipeline
+from docintel.incremental import run_document_record_pipeline, run_pdf_record_pipeline
 from docintel.models import (
     ContentBlock,
     DocumentMetadata,
@@ -738,3 +738,58 @@ Ada,10
         else:
             assert grid["header_row_index"] is None, format_name
             assert grid["rows"][0]["cells"][0]["is_column_header"] is None
+
+
+
+def test_generic_document_pipeline_processes_and_resumes_csv_records(tmp_path: Path):
+    source = tmp_path / "records.csv"
+    source.write_text("""Name,Value
+Ada,10
+Grace,20
+""", encoding="utf-8")
+    checkpoint_path = tmp_path / "generic-progress.json"
+
+    def detect(units):
+        if not units:
+            return ()
+        unit = units[0]
+        return (
+            RecordBoundary(
+                record_id=f"record:{unit.unit_id}",
+                payload={"text": unit.extraction.full_text},
+                consumed_unit_count=1,
+            ),
+        )
+
+    handled = []
+
+    def handler(task):
+        result = {
+            "record_id": task.record_id,
+            "text": task.payload["text"],
+        }
+        handled.append(result)
+        return result
+
+    async def run():
+        return await run_document_record_pipeline(
+            source,
+            checkpoint_path,
+            detect,
+            handler,
+            queue_capacity=1,
+        )
+
+    first_results = asyncio.run(run())
+    second_results = asyncio.run(run())
+    store = RecordCheckpointStore(checkpoint_path, source)
+
+    assert len(first_results) == 2
+    assert [item["record_id"] for item in first_results] == [
+        "record:csv:2",
+        "record:csv:3",
+    ]
+    assert second_results == []
+    assert len(handled) == 2
+    assert store.completed_units == {"csv:2", "csv:3"}
+    assert store.pending_tasks == ()
