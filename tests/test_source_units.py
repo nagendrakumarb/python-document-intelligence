@@ -473,6 +473,62 @@ def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Pa
 
 
 
+def test_pdf_ocr_observations_split_questions_and_keep_confidence(tmp_path: Path):
+    from docintel.models import TextObservation
+    from docintel.source_units import iter_pdf_content_block_units
+
+    source = tmp_path / "ocr-questions.pdf"
+    document = fitz.open()
+    document.new_page()
+    document.save(source)
+    document.close()
+
+    metadata = DocumentMetadata(
+        source_path=str(source),
+        filename=source.name,
+        extension=".pdf",
+        size_bytes=source.stat().st_size,
+    )
+    image_block = ContentBlock(
+        block_id="scanned-page-image",
+        sequence=0,
+        kind="image",
+        source=SourceLocation(page_number=1, source_region="image:1"),
+        asset_id="scan-1",
+        text_observations=(
+            TextObservation(
+                text="1. First scanned question?\\nA) Alpha\\n2. Second scanned question?\\nB) Beta",
+                engine="easyocr",
+                confidence=0.91,
+                bounding_box=(0.1, 0.2, 0.8, 0.9),
+            ),
+        ),
+    )
+    extraction = ExtractionResult(
+        metadata=metadata,
+        content_type="pdf",
+        images=({"id": "scan-1", "data_base64": "aW1hZ2U="},),
+        blocks=(image_block,),
+        engine="fixture",
+    )
+
+    class OnePageBackend:
+        def extract_page(self, path, page_number):
+            return extraction
+
+    units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
+
+    assert len(units) == 2
+    assert "1. First scanned question?" in units[0].extraction.full_text
+    assert "2. Second scanned question?" in units[1].extraction.full_text
+    for unit in units:
+        observation = unit.extraction.blocks[0].text_observations[0]
+        assert observation.engine == "easyocr"
+        assert observation.confidence == 0.91
+        assert observation.bounding_box == (0.1, 0.2, 0.8, 0.9)
+        assert unit.extraction.blocks[0].asset_id == "scan-1"
+
+
 def test_pdf_content_block_with_multiple_questions_is_split_into_ordered_units(tmp_path: Path):
     from docintel.source_units import iter_pdf_content_block_units
 
