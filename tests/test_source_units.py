@@ -796,3 +796,38 @@ Grace,20
     assert len(handled) == 2
     assert store.completed_units == {"csv:2", "csv:3"}
     assert store.pending_tasks == ()
+
+
+
+def test_generic_question_pipeline_processes_word_paragraph_records(tmp_path: Path):
+    from docx import Document
+
+    from docintel.incremental import run_document_question_pipeline
+
+    source = tmp_path / "questions.docx"
+    document = Document()
+    document.add_paragraph("Question 1: What is the first value?")
+    document.add_paragraph("A. One")
+    document.add_paragraph("B. Two")
+    document.add_paragraph("Answer: A")
+    document.add_paragraph("Question 2: What is the second value?")
+    document.add_paragraph("A. Three")
+    document.add_paragraph("B. Four")
+    document.add_paragraph("Answer: B")
+    document.save(source)
+
+    def handler(task):
+        return {"record_id": task.record_id, **task.payload}
+
+    async def run():
+        return await run_document_question_pipeline(
+            source,
+            tmp_path / "questions-progress.json",
+            handler,
+        )
+
+    results = asyncio.run(run())
+
+    assert len(results) == 2
+    assert "Question 1" in results[0]["text"]
+    assert "Question 2" in results[1]["text"]
