@@ -473,6 +473,46 @@ def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Pa
 
 
 
+def test_pdf_text_block_splits_keyword_question_headings_without_punctuation(tmp_path: Path):
+    from docintel.source_units import iter_pdf_content_block_units
+
+    source = tmp_path / "keyword-questions.pdf"
+    document = fitz.open()
+    document.new_page()
+    document.save(source)
+    document.close()
+
+    metadata = DocumentMetadata(
+        source_path=str(source),
+        filename=source.name,
+        extension=".pdf",
+        size_bytes=source.stat().st_size,
+    )
+    block = ContentBlock(
+        block_id="keyword-question-block",
+        sequence=0,
+        kind="text",
+        source=SourceLocation(page_number=1),
+        text="Question 12\\nIdentify the object.\\nQ13 State its property.",
+    )
+    extraction = ExtractionResult(
+        metadata=metadata,
+        content_type="pdf",
+        blocks=(block,),
+        engine="fixture",
+    )
+
+    class OnePageBackend:
+        def extract_page(self, path, page_number):
+            return extraction
+
+    units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
+
+    assert len(units) == 2
+    assert "Question 12" in units[0].extraction.blocks[0].text
+    assert "Q13" in units[1].extraction.blocks[0].text
+
+
 def test_pdf_ocr_observations_split_questions_and_keep_confidence(tmp_path: Path):
     from docintel.models import TextObservation
     from docintel.source_units import iter_pdf_content_block_units
