@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,74 @@ from docintel.record_assembler import (
 )
 from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_pipeline import RecordHandler, RecordPublisher, run_record_pipeline
-from docintel.source_units import iter_pdf_record_tasks
+from docintel.source_units import SourceUnit, iter_document_source_units, iter_pdf_record_tasks
+
+
+
+
+
+def _next_source_unit(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
+    try:
+        return next(iterator)
+    except StopIteration:
+        return None
+
+
+async def run_document_record_pipeline(
+    source_path: str | Path,
+    checkpoint_path: str | Path,
+    boundary_detector: BoundaryDetector,
+    handler: RecordHandler,
+    *,
+    backend: DoclingBackend | None = None,
+    publish: RecordPublisher | None = None,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+    queue_capacity: int = 2,
+    finalizer: BoundaryFinalizer | None = None,
+) -> list[dict[str, Any]]:
+    """Progressively process complete records from any registered source format.
+
+    Source units are checkpointed only after all records discovered from that
+    unit have been durably queued by the record pipeline. On resume, completed
+    units are skipped and unfinished assembly is restored. The reader may
+    revisit earlier units to establish format context, but completed units are
+    never dispatched again.
+    """
+    checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
+    assembler = IncrementalRecordAssembler.from_pending_state(
+        boundary_detector, checkpoint.pending_record, finalizer=finalizer
+    )
+    iterator = iter_document_source_units(
+        source_path,
+        backend=backend,
+        progress_callback=progress_callback,
+    )
+
+    async def producer():
+        while True:
+            unit = await asyncio.to_thread(_next_source_unit, iterator)
+            if unit is None:
+                break
+            if unit.unit_id in checkpoint.completed_units:
+                continue
+            for task in assembler.add(unit):
+                yield task
+            checkpoint.save_pending_record(
+                assembler.pending_state(),
+                completed_unit_id=unit.unit_id,
+                next_unit_index=unit.index + 1,
+            )
+        for task in assembler.flush():
+            yield task
+        checkpoint.save_pending_record(assembler.pending_state())
+
+    return await run_record_pipeline(
+        producer,
+        handler,
+        checkpoint=checkpoint,
+        publish=publish,
+        queue_capacity=queue_capacity,
+    )
 
 
 async def run_pdf_record_pipeline(
