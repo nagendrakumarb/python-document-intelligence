@@ -37,8 +37,8 @@ def pdf_page_count(source_path: str | Path) -> int:
     if path.suffix.lower() != ".pdf":
         raise ValueError("Progressive page discovery requires a PDF source.")
     with fitz.open(path) as document:
-        if document.is_encrypted and not document.is_pdf:
-            raise ValueError("The source is not a readable PDF.")
+        if document.is_encrypted:
+            raise ValueError("The PDF is encrypted and cannot be read without a password.")
         return len(document)
 
 
