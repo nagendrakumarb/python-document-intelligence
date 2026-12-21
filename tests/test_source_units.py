@@ -8,7 +8,13 @@ from docintel.incremental import run_pdf_record_pipeline
 from docintel.models import DocumentMetadata, ExtractionResult
 from docintel.record_checkpoint import RecordCheckpointStore
 from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
-from docintel.source_units import SourceUnit, iter_pdf_page_units, iter_pdf_record_tasks
+from docintel.source_units import (
+    SourceUnit,
+    iter_csv_row_units,
+    iter_pdf_page_units,
+    iter_pdf_record_tasks,
+    iter_text_chunk_units,
+)
 
 
 class FakePageBackend:
@@ -238,3 +244,45 @@ def test_pdf_record_pipeline_processes_and_checkpoints_records(tmp_path: Path):
     assert store.completed_units == {"pdf:1", "pdf:2"}
     assert store.pending_tasks == ()
     assert store.next_unit_index == 2
+
+
+
+def test_csv_source_units_stream_logical_rows_and_preserve_headers(tmp_path: Path):
+    source = tmp_path / "questions.csv"
+    source.write_text(
+        'Question,Notes\n"First question","contains, comma"\n'
+        '"Second question","line one\nline two"\n',
+        encoding="utf-8",
+    )
+
+    units = list(iter_csv_row_units(source))
+
+    assert len(units) == 2
+    assert units[0].unit_id == "csv:2"
+    assert units[0].location["headers"] == ["Question", "Notes"]
+    assert units[0].extraction.blocks[0].attributes["values"] == [
+        "First question",
+        "contains, comma",
+    ]
+    assert "line one\nline two" in units[1].extraction.full_text
+
+
+def test_text_source_units_stream_bounded_chunks_without_losing_content(tmp_path: Path):
+    source = tmp_path / "large.txt"
+    original = "A long text document\nwith several lines and Unicode: café."
+    source.write_text(original, encoding="utf-8")
+
+    units = list(iter_text_chunk_units(source, chunk_size=7))
+
+    assert len(units) > 1
+    assert "".join(unit.extraction.full_text for unit in units) == original
+    assert all(len(unit.extraction.full_text) <= 7 for unit in units)
+    assert [unit.index for unit in units] == list(range(len(units)))
+
+
+def test_text_source_units_reject_invalid_chunk_size(tmp_path: Path):
+    source = tmp_path / "sample.txt"
+    source.write_text("text", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="chunk_size"):
+        list(iter_text_chunk_units(source, chunk_size=0))
