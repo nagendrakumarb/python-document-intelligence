@@ -7,7 +7,6 @@ from docintel.manager import (
     ContextualProcessingManager,
     DocumentIntelligenceManager,
 )
-from docintel.source_units import SourceUnit, iter_document_source_units
 from docintel.models import (
     ContentBlock,
     ContentRecord,
@@ -21,6 +20,7 @@ from docintel.models import (
     SourceLocation,
     TextObservation,
 )
+from docintel.source_units import SourceUnit, iter_document_source_units
 
 __all__ = [
     "ContentBlock",
