@@ -8,6 +8,7 @@ an HTTP server and contains no document-processing implementation of its own.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import platform
 from pathlib import Path
@@ -72,6 +73,80 @@ def extract_document_json(source_path: str) -> str:
             "error": {"type": type(exc).__name__, "message": str(exc)},
         }
     return json.dumps(payload, ensure_ascii=False)
+
+
+class _StopRequested(Exception):
+    """Internal signal used to stop progressive PDF work at a page boundary."""
+
+
+def extract_questions_jsonl_with_progress(
+    source_path: str,
+    progress_path: str,
+    stop_path: str,
+    checkpoint_path: str,
+) -> str:
+    """Stream completed PDF questions to JSONL while later pages are extracted."""
+    from docintel.incremental import run_pdf_question_pipeline
+
+    progress_file = Path(progress_path)
+    stop_file = Path(stop_path)
+    progress_file.parent.mkdir(parents=True, exist_ok=True)
+
+    def write_event(event: dict[str, Any]) -> None:
+        with progress_file.open("a", encoding="utf-8", newline="\\n") as stream:
+            stream.write(json.dumps(event, ensure_ascii=False) + "\\n")
+            stream.flush()
+
+    def report(progress: dict[str, Any]) -> bool:
+        write_event({"event": "progress", **progress})
+        if stop_file.exists():
+            raise _StopRequested()
+        return True
+
+    def handle(task: Any) -> dict[str, Any]:
+        return {"record_id": task.record_id, **task.payload}
+
+    def publish(record: dict[str, Any]) -> None:
+        write_event({"event": "record_completed", "record": record})
+
+    try:
+        records = asyncio.run(
+            run_pdf_question_pipeline(
+                source_path,
+                checkpoint_path,
+                handle,
+                publish=publish,
+                progress_callback=report,
+            )
+        )
+        return json.dumps(
+            {
+                "success": True,
+                "bridge_version": BRIDGE_VERSION,
+                "completed_this_run": len(records),
+                "records": records,
+            },
+            ensure_ascii=False,
+        )
+    except _StopRequested:
+        return json.dumps(
+            {
+                "success": True,
+                "bridge_version": BRIDGE_VERSION,
+                "stopped": True,
+                "message": "Stopped at a safe page boundary; completed records are retained.",
+            },
+            ensure_ascii=False,
+        )
+    except (DocumentIntelligenceError, OSError, ValueError, ImportError, RuntimeError) as exc:
+        return json.dumps(
+            {
+                "success": False,
+                "bridge_version": BRIDGE_VERSION,
+                "error": {"type": type(exc).__name__, "message": str(exc)},
+            },
+            ensure_ascii=False,
+        )
 
 def extract_document_json_with_progress(
     source_path: str,
