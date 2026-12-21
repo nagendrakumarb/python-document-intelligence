@@ -32,6 +32,7 @@ class RecordCheckpointStore:
             "source": self._fingerprint,
             "completed_units": [],
             "records": [],
+            "pending_tasks": [],
             "pending_record": None,
             "next_unit_index": 0,
         }
@@ -53,6 +54,8 @@ class RecordCheckpointStore:
             return None
         if not isinstance(state.get("records"), list):
             return None
+        if not isinstance(state.get("pending_tasks", []), list):
+            return None
         if not isinstance(state.get("next_unit_index"), int):
             return None
         return state
@@ -73,6 +76,35 @@ class RecordCheckpointStore:
     @property
     def next_unit_index(self) -> int:
         return self._state["next_unit_index"]
+
+
+    @property
+    def pending_tasks(self) -> tuple[dict[str, Any], ...]:
+        """Tasks discovered by the producer but not yet committed by a handler."""
+        return tuple(dict(item) for item in self._state.get("pending_tasks", []))
+
+    def enqueue_task(self, task: dict[str, Any]) -> bool:
+        """Durably queue a task before it enters the in-memory queue.
+
+        Returns False when the same task is already waiting or completed.
+        """
+        record_id = task.get("record_id")
+        if not isinstance(record_id, str) or not record_id:
+            raise ValueError("A queued task requires a non-empty record_id.")
+        if any(item.get("record_id") == record_id for item in self._state["records"]):
+            return False
+        existing = next(
+            (item for item in self._state.get("pending_tasks", [])
+             if item.get("record_id") == record_id),
+            None,
+        )
+        if existing is not None:
+            if existing != task:
+                raise ValueError(f"Queued record '{record_id}' cannot be changed in place.")
+            return False
+        self._state.setdefault("pending_tasks", []).append(task)
+        self._save()
+        return True
 
     def save_pending_record(self, pending_record: dict[str, Any] | None) -> None:
         """Save partial assembly without marking it as a completed record."""
@@ -118,12 +150,10 @@ class RecordCheckpointStore:
         else:
             self._state["records"].append(record)
 
-        completed = set(self._state["completed_units"])
-        completed.update(record["unit_ids"])
-        self._state["completed_units"] = sorted(completed)
-        self._state["next_unit_index"] = max(
-            self._state["next_unit_index"], next_unit_index
-        )
+        self._state["pending_tasks"] = [
+            item for item in self._state.get("pending_tasks", [])
+            if item.get("record_id") != record_id
+        ]
         self._state["pending_record"] = None
         self._save()
 
