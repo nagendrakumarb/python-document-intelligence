@@ -11,6 +11,7 @@ from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
 from docintel.source_units import (
     SourceUnit,
     iter_csv_row_units,
+    iter_excel_row_units,
     iter_pdf_page_units,
     iter_pdf_record_tasks,
     iter_text_chunk_units,
@@ -286,3 +287,35 @@ def test_text_source_units_reject_invalid_chunk_size(tmp_path: Path):
 
     with pytest.raises(ValueError, match="chunk_size"):
         list(iter_text_chunk_units(source, chunk_size=0))
+
+
+
+def test_excel_source_units_stream_rows_across_worksheets(tmp_path: Path):
+    from openpyxl import Workbook
+
+    source = tmp_path / "questions.xlsx"
+    workbook = Workbook()
+    first = workbook.active
+    first.title = "Questions"
+    first.append(["Question", "Marks"])
+    first.append(["Question one", 2])
+    first.append(["Question two", 3])
+    second = workbook.create_sheet("Answers")
+    second.append(["Question", "Answer"])
+    second.append(["Question one", "Option A"])
+    workbook.save(source)
+    workbook.close()
+
+    units = list(iter_excel_row_units(source))
+
+    assert [unit.unit_id for unit in units] == [
+        "excel:Questions:2",
+        "excel:Questions:3",
+        "excel:Answers:2",
+    ]
+    assert units[0].location["sheet_name"] == "Questions"
+    assert units[0].extraction.blocks[0].attributes["values"] == [
+        "Question one",
+        2,
+    ]
+    assert units[2].location["row_number"] == 2
