@@ -50,9 +50,21 @@ async def run_document_record_pipeline(
     Source units are checkpointed only after all records discovered from that
     unit have been durably queued by the record pipeline. On resume, completed
     units are skipped and unfinished assembly is restored. The reader may
-    revisit earlier units to establish format context, but completed units are
-    never dispatched again.
+    revisit earlier non-PDF units to establish format context, but completed
+    units are never dispatched again.
     """
+    if Path(source_path).suffix.lower() == ".pdf":
+        return await run_pdf_record_pipeline(
+            source_path,
+            checkpoint_path,
+            boundary_detector,
+            handler,
+            backend=backend,
+            publish=publish,
+            progress_callback=progress_callback,
+            queue_capacity=queue_capacity,
+            finalizer=finalizer,
+        )
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
     assembler = IncrementalRecordAssembler.from_pending_state(
         boundary_detector, checkpoint.pending_record, finalizer=finalizer
