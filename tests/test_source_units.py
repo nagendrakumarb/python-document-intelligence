@@ -378,3 +378,23 @@ def test_powerpoint_source_units_stream_slides_and_preserve_shapes(tmp_path: Pat
     assert "Question one" in units[0].extraction.full_text
     assert "Option A" in units[0].extraction.full_text
     assert units[1].location["slide_number"] == 2
+
+
+def test_standalone_image_source_unit_preserves_original_visual(tmp_path: Path):
+    from PIL import Image
+
+    from docintel.source_units import iter_image_source_units
+
+    source = tmp_path / "diagram.png"
+    Image.new("RGB", (32, 24), "white").save(source)
+    progress = []
+    units = list(iter_image_source_units(source, progress_callback=progress.append))
+
+    assert len(units) == 1
+    unit = units[0]
+    assert unit.source_kind == "image"
+    assert unit.location == {"width": 32, "height": 24, "format": "png"}
+    assert unit.extraction.images[0]["mime_type"] == "image/png"
+    assert unit.extraction.images[0]["data_base64"]
+    assert unit.extraction.blocks[0].kind == "image"
+    assert progress[-1]["stage"] == "source_unit_completed"
