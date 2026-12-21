@@ -18,6 +18,7 @@ from docintel.models import (
     metadata_for,
 )
 
+
 @dataclass(frozen=True, slots=True)
 class SourceUnit:
     """One bounded piece of a source document with stable provenance."""
