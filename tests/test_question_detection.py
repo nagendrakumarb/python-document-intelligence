@@ -11,20 +11,18 @@ from docintel.record_assembler import IncrementalRecordAssembler
 from docintel.source_units import SourceUnit
 
 
-def _unit(index: int, text: str = "", *, kind: str = "text", asset: str | None = None) -> SourceUnit:
-    block = ContentBlock(
-        block_id=f"block-{index}",
+def _unit(\n    index: int,\n    text: str = "",\n    *,\n    kind: str = "text",\n    asset: str | None = None,\n    page_number: int | None = None,\n) -> SourceUnit:\n    page = page_number if page_number is not None else 1 + index // 3\n    block = ContentBlock(\n        block_id=f"block-{index}",
         sequence=0,
         kind=kind,
-        source=SourceLocation(page_number=1 + index // 3, source_region=f"block:{index}"),
+        source=SourceLocation(page_number=page, source_region=f"block:{index}"),
         text=text or None,
         asset_id=asset,
     )
     return SourceUnit(
-        unit_id=f"pdf:page:{1 + index // 3}:block:{index}",
+        unit_id=f"pdf:page:{page}:block:{index}",
         index=index,
         source_kind="pdf_content_block",
-        location={"page_number": 1 + index // 3, "block_index": index},
+        location={"page_number": page, "block_index": index},
         extraction=ExtractionResult(
             metadata=DocumentMetadata(
                 source_path="/fixtures/questions.pdf",
@@ -64,7 +62,7 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
     units = (
         _unit(0, "Question 1: Identify the object shown."),
         _unit(1, kind="image", asset="diagram-1"),
-        _unit(2, "Choose one option.\nA) Circle\nB) Square"),
+        _unit(2, "Choose one option.\nA) Circle\nB) Square", page_number=2),
         _unit(3, "Question 2: Next question."),
     )
     assembler = IncrementalRecordAssembler(detect_question_boundaries)
