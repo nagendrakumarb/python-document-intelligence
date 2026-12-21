@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+from docintel.models import (
+    ContentBlock,
+    DocumentMetadata,
+    ExtractionResult,
+    SourceLocation,
+)
+from docintel.record_assembler import IncrementalRecordAssembler
+from docintel.source_units import SourceUnit
+from docintel.question_detection import detect_question_boundaries
+
+
+def _unit(index: int, text: str = "", *, kind: str = "text", asset: str | None = None) -> SourceUnit:
+    block = ContentBlock(
+        block_id=f"block-{index}",
+        sequence=0,
+        kind=kind,
+        source=SourceLocation(page_number=1 + index // 3, source_region=f"block:{index}"),
+        text=text or None,
+        asset_id=asset,
+    )
+    return SourceUnit(
+        unit_id=f"pdf:page:{1 + index // 3}:block:{index}",
+        index=index,
+        source_kind="pdf_content_block",
+        location={"page_number": 1 + index // 3, "block_index": index},
+        extraction=ExtractionResult(
+            metadata=DocumentMetadata(
+                source_path="/fixtures/questions.pdf",
+                filename="questions.pdf",
+                extension=".pdf",
+                size_bytes=100,
+            ),
+            content_type="pdf",
+            blocks=(block,),
+            images=({"id": asset, "data_base64": "aW1hZ2U="},) if asset else (),
+        ),
+    )
+
+
+def test_multiple_questions_are_emitted_when_following_start_confirms_boundary():
+    units = (
+        _unit(0, "1. What is the first question?"),
+        _unit(1, "A) First\\nB) Second\\nCorrect answer: A\\nExplanation: because"),
+        _unit(2, "2. What is the second question?"),
+    )
+    assembler = IncrementalRecordAssembler(detect_question_boundaries)
+
+    assert assembler.add(units[0]) == ()
+    assert assembler.add(units[1]) == ()
+    completed = assembler.add(units[2])
+
+    assert len(completed) == 1
+    assert completed[0].payload["record_type"] == "question"
+    assert completed[0].payload["options"] == ["A) First", "B) Second"]
+    assert completed[0].payload["answers"] == ["Correct answer: A"]
+    assert completed[0].payload["explanations"] == ["Explanation: because"]
+    assert "What is the first question?" in completed[0].payload["text"]
+    assert assembler.pending_units == (units[2],)
+
+
+def test_cross_page_question_keeps_continuation_and_visual_context():
+    units = (
+        _unit(0, "Question 1: Identify the object shown."),
+        _unit(1, kind="image", asset="diagram-1"),
+        _unit(2, "Choose one option.\\nA) Circle\\nB) Square"),
+        _unit(3, "Question 2: Next question."),
+    )
+    assembler = IncrementalRecordAssembler(detect_question_boundaries)
+    completed = ()
+    for unit in units:
+        completed = assembler.add(unit) or completed
+
+    assert len(completed) == 1
+    payload = completed[0].payload
+    assert payload["visual_asset_ids"] == ["diagram-1"]
+    assert any(block["kind"] == "image" for block in payload["blocks"])
+    assert [item["location"]["page_number"] for item in payload["source_units"]] == [1, 1, 2]
+
+
+def test_option_labels_do_not_create_question_boundaries():
+    units = (
+        _unit(0, "1. Select the correct statement."),
+        _unit(1, "A) First option\\nB) Second option\\nC) Third option\\nD) Fourth option"),
+    )
+    assembler = IncrementalRecordAssembler(detect_question_boundaries)
+    for unit in units:
+        assert assembler.add(unit) == ()
+    assert len(assembler.pending_units) == 2
+
+
+def test_ambiguous_missing_options_and_answer_are_flagged_for_review():
+    units = (
+        _unit(0, "1. Explain the diagram."),
+        _unit(1, "2. State the next fact."),
+    )
+    completed = detect_question_boundaries(units)
+    assert len(completed) == 1
+    assert completed[0].payload["requires_human_review"] is True
+    assert "No option group was confidently identified." in completed[0].payload["review_reasons"]
+    assert "No explicit answer marker was identified." in completed[0].payload["review_reasons"]
+
+
+def test_record_id_is_stable_for_same_source_and_start_unit():
+    units = (_unit(0, "1. First?"), _unit(1, "2. Second?"))
+    first = detect_question_boundaries(units)[0].record_id
+    second = detect_question_boundaries(units)[0].record_id
+    assert first == second
