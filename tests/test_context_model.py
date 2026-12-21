@@ -122,3 +122,65 @@ def test_content_record_is_format_and_domain_neutral() -> None:
     assert record.source_locations == locations
     assert record.relationships == ("caption-1", "footnote-1")
     assert record.confidence == 0.94
+
+
+
+def test_interpreter_creates_source_traceable_records_without_domain_assumptions() -> None:
+    from docintel.manager import ContentInterpreter
+
+    context = DocumentContext(
+        metadata=_metadata(),
+        blocks=(
+            ContentBlock(
+                block_id="paragraph-a",
+                sequence=0,
+                kind="text",
+                source=SourceLocation(page_number=1, source_region="paragraph-1"),
+                text="A paragraph that is not necessarily a question.",
+                related_block_ids=("table-b",),
+            ),
+            ContentBlock(
+                block_id="table-b",
+                sequence=1,
+                kind="table",
+                source=SourceLocation(page_number=2, source_region="table-1"),
+                attributes={"rows": [["Name", "Value"], ["A", "10"]]},
+            ),
+            ContentBlock(
+                block_id="visual-c",
+                sequence=2,
+                kind="visual",
+                source=SourceLocation(page_number=2),
+                asset_id="image-c",
+                text_observations=(
+                    TextObservation(text="Label", engine="easyocr", confidence=0.88),
+                ),
+            ),
+        ),
+    )
+
+    records = ContentInterpreter().interpret(context)
+
+    assert [record.record_type for record in records] == [
+        "text_block",
+        "table",
+        "visual_group",
+    ]
+    assert records[0].relationships == ("table-b",)
+    assert records[0].source_locations[0].page_number == 1
+    assert records[1].attributes["rows"][1][1] == "10"
+    assert records[2].confidence == 0.88
+    assert records[2].requires_human_review
+    assert records[2].attributes["asset_id"] == "image-c"
+
+
+def test_document_analysis_exposes_interpreted_records(tmp_path) -> None:
+    source = tmp_path / "plain.txt"
+    source.write_text("A normal document paragraph.", encoding="utf-8")
+    service = DocumentIntelligence(backend=LegacyExtractorBackend())
+
+    analysis = DocumentIntelligenceManager(extraction_service=service).analyze(str(source))
+
+    assert len(analysis.records) == 1
+    assert analysis.records[0].record_type == "text_block"
+    assert analysis.records[0].block_ids == (analysis.context.blocks[0].block_id,)
