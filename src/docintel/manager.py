@@ -99,55 +99,107 @@ class ContentInterpreter:
     }
 
     def interpret(self, context: DocumentContext) -> tuple[ContentRecord, ...]:
-        records: list[ContentRecord] = []
-        known_ids = {block.block_id for block in context.blocks}
-        for block in sorted(context.blocks, key=lambda item: item.sequence):
-            observations = [
-                item.confidence
-                for item in block.text_observations
-                if item.confidence is not None
-            ]
-            confidence = (
-                sum(observations) / len(observations) if observations else None
+        """Group explicitly related blocks while retaining complete source provenance."""
+        blocks = sorted(context.blocks, key=lambda item: item.sequence)
+        blocks_by_id = {block.block_id: block for block in blocks}
+        parent = {block.block_id: block.block_id for block in blocks}
+
+        def find(block_id: str) -> str:
+            while parent[block_id] != block_id:
+                parent[block_id] = parent[parent[block_id]]
+                block_id = parent[block_id]
+            return block_id
+
+        def union(left: str, right: str) -> None:
+            left_root = find(left)
+            right_root = find(right)
+            if left_root != right_root:
+                parent[right_root] = left_root
+
+        for block in blocks:
+            linked_ids = (
+                block.related_block_ids
+                + block.caption_block_ids
+                + block.reference_block_ids
+                + block.footnote_block_ids
+                + block.child_block_ids
+                + ((block.parent_block_id,) if block.parent_block_id else ())
             )
+            for linked_id in linked_ids:
+                if linked_id in blocks_by_id:
+                    union(block.block_id, linked_id)
+
+        components: dict[str, list[ContentBlock]] = {}
+        for block in blocks:
+            components.setdefault(find(block.block_id), []).append(block)
+
+        records: list[ContentRecord] = []
+        for component in sorted(components.values(), key=lambda items: items[0].sequence):
+            component_ids = {block.block_id for block in component}
             relationships = tuple(
                 dict.fromkeys(
-                    block.related_block_ids
-                    + block.caption_block_ids
-                    + block.reference_block_ids
-                    + block.footnote_block_ids
-                    + block.child_block_ids
-                    + ((block.parent_block_id,) if block.parent_block_id else ())
+                    linked_id
+                    for block in component
+                    for linked_id in (
+                        block.related_block_ids
+                        + block.caption_block_ids
+                        + block.reference_block_ids
+                        + block.footnote_block_ids
+                        + block.child_block_ids
+                        + ((block.parent_block_id,) if block.parent_block_id else ())
+                    )
+                    if linked_id not in component_ids
                 )
             )
+            known_ids = set(blocks_by_id)
             unresolved = tuple(item for item in relationships if item not in known_ids)
-            requires_review = block.kind in {"visual", "composite", "unknown"}
-            attributes = dict(block.attributes or {})
-            if block.asset_id:
-                attributes["asset_id"] = block.asset_id
-            if block.text_observations:
-                attributes["text_observations"] = [
+            observations = [
+                observation.confidence
+                for block in component
+                for observation in block.text_observations
+                if observation.confidence is not None
+            ]
+            confidence = sum(observations) / len(observations) if observations else None
+            kinds = tuple(dict.fromkeys(block.kind for block in component))
+            record_type = (
+                self._RECORD_TYPES[kinds[0]]
+                if len(component) == 1
+                else "composite_group"
+            )
+            requires_review = any(
+                block.kind in {"visual", "composite", "unknown"}
+                for block in component
+            ) or bool(unresolved)
+            attributes: dict[str, object] = {
+                "member_blocks": [
                     {
-                        "text": item.text,
-                        "engine": item.engine,
-                        "confidence": item.confidence,
-                        "bounding_box": item.bounding_box,
+                        "block_id": block.block_id,
+                        "kind": block.kind,
+                        "text": block.text,
+                        "asset_id": block.asset_id,
+                        "attributes": block.attributes or {},
                     }
-                    for item in block.text_observations
+                    for block in component
                 ]
+            }
             if unresolved:
                 attributes["unresolved_relationship_ids"] = list(unresolved)
-                requires_review = True
             records.append(
                 ContentRecord(
-                    record_id=f"content:{block.block_id}",
-                    record_type=self._RECORD_TYPES[block.kind],
-                    block_ids=(block.block_id,),
-                    source_locations=(block.source,),
+                    record_id=(
+                        f"content:{component[0].block_id}"
+                        if len(component) == 1
+                        else "content-group:" + "+".join(
+                            sorted(component_ids)
+                        )
+                    ),
+                    record_type=record_type,
+                    block_ids=tuple(block.block_id for block in component),
+                    source_locations=tuple(block.source for block in component),
                     confidence=confidence,
                     requires_human_review=requires_review,
                     relationships=relationships,
-                    attributes=attributes or None,
+                    attributes=attributes,
                 )
             )
         return tuple(records)
