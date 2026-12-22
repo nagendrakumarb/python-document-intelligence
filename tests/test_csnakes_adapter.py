@@ -139,6 +139,11 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
             "completed": 2,
             "total": 2,
         })
+        kwargs["progress_callback"]({
+            "stage": "record_checkpoint_committed",
+            "record_id": "question-new",
+            "next_unit_index": 2,
+        })
         return [record]
 
     monkeypatch.setattr(
@@ -167,3 +172,8 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
     assert events[1]["event"] == "record_completed"
     assert events[1]["record"]["record_id"] == "question-new"
     assert events[2]["event"] == "progress"
+    assert events[2]["stage"] == "source_unit_completed"
+    assert events[3]["event"] == "progress"
+    assert events[3]["stage"] == "record_checkpoint_committed"
+    assert events[3]["record_id"] == "question-new"
+    assert events[3]["next_unit_index"] == 2
