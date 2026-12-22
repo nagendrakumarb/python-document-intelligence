@@ -39,11 +39,22 @@ class IncrementalRecordAssembler:
         finalizer: BoundaryFinalizer | None = None,
         pending_units: tuple[SourceUnit, ...] = (),
         next_unit_index: int = 0,
+        event_callback: Callable[[dict[str, Any]], Any] | None = None,
     ) -> None:
         self._boundary_detector = boundary_detector
         self._finalizer = finalizer
         self._pending_units = list(pending_units)
         self._next_unit_index = next_unit_index
+        self._event_callback = event_callback
+
+    def _emit(self, stage: str, **details: Any) -> None:
+        if self._event_callback is None:
+            return
+        try:
+            self._event_callback({"stage": stage, **details})
+        except Exception:
+            # Activity reporting is best-effort and must not stop extraction.
+            return
 
     @property
     def pending_units(self) -> tuple[SourceUnit, ...]:
@@ -64,12 +75,20 @@ class IncrementalRecordAssembler:
                 raise ValueError("Boundary must declare a valid consumed_unit_count.")
             consumed_units = self._pending_units[:consumed]
             del self._pending_units[:consumed]
-            tasks.append(RecordTask(
+            task = RecordTask(
                 record_id=boundary.record_id,
                 unit_ids=tuple(item.unit_id for item in consumed_units),
                 payload=boundary.payload,
                 next_unit_index=consumed_units[-1].index + 1,
-            ))
+            )
+            tasks.append(task)
+            self._emit(
+                "record_boundary_emitted",
+                record_id=task.record_id,
+                unit_ids=list(task.unit_ids),
+                consumed_unit_count=consumed,
+                pending_unit_count=len(self._pending_units),
+            )
         return tuple(tasks)
 
     def add(self, unit: SourceUnit) -> tuple[RecordTask, ...]:
@@ -78,11 +97,25 @@ class IncrementalRecordAssembler:
             raise ValueError("Source units must be supplied in increasing index order.")
         self._pending_units.append(unit)
         self._next_unit_index = unit.index + 1
+        self._emit(
+            "source_unit_accepted_by_assembler",
+            unit_id=unit.unit_id,
+            page=unit.location.get("page"),
+            source_kind=unit.source_kind,
+            pending_unit_count=len(self._pending_units),
+        )
         tasks: list[RecordTask] = []
 
         while self._pending_units:
             boundaries = tuple(self._boundary_detector(tuple(self._pending_units)))
             if not boundaries:
+                self._emit(
+                    "record_boundary_not_yet_confirmed",
+                    pending_unit_count=len(self._pending_units),
+                    pending_unit_ids=[item.unit_id for item in self._pending_units],
+                    pending_pages=[item.location.get("page") for item in self._pending_units],
+                    decision="retained_pending_context",
+                )
                 break
             tasks.extend(self._tasks_from_boundaries((boundaries[0],)))
         return tuple(tasks)
@@ -94,10 +127,24 @@ class IncrementalRecordAssembler:
         prevents generic extraction from silently treating arbitrary trailing
         content as a complete logical record.
         """
-        if not self._pending_units or self._finalizer is None:
+        if not self._pending_units:
+            return ()
+        if self._finalizer is None:
+            self._emit(
+                "record_finalizer_deferred",
+                pending_unit_count=len(self._pending_units),
+                pending_unit_ids=[item.unit_id for item in self._pending_units],
+                reason="no finalizer configured; trailing context remains pending",
+            )
             return ()
         boundary = self._finalizer(tuple(self._pending_units))
         if boundary is None:
+            self._emit(
+                "record_finalizer_deferred",
+                pending_unit_count=len(self._pending_units),
+                pending_unit_ids=[item.unit_id for item in self._pending_units],
+                reason="configured finalizer did not confirm a complete trailing record",
+            )
             return ()
         if boundary.consumed_unit_count != len(self._pending_units):
             raise ValueError("A finalizer must consume all pending source units.")
@@ -126,10 +173,11 @@ class IncrementalRecordAssembler:
         state: dict[str, Any] | None,
         *,
         finalizer: BoundaryFinalizer | None = None,
+        event_callback: Callable[[dict[str, Any]], Any] | None = None,
     ) -> IncrementalRecordAssembler:
         """Restore unfinished units after validating their serialized shape."""
         if not state:
-            return cls(boundary_detector, finalizer=finalizer)
+            return cls(boundary_detector, finalizer=finalizer, event_callback=event_callback)
         raw_units = state.get("units", [])
         if not isinstance(raw_units, list):
             raise TypeError("Pending assembler state must contain a units list.")
@@ -152,4 +200,5 @@ class IncrementalRecordAssembler:
             finalizer=finalizer,
             pending_units=tuple(units),
             next_unit_index=next_index,
+            event_callback=event_callback,
         )
