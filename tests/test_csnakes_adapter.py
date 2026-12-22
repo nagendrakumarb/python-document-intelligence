@@ -17,7 +17,7 @@ def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatc
     monkeypatch.setattr(docintel, "DocumentIntelligence", FakeService)
     payload = json.loads(csnakes_adapter.get_capabilities_json())
 
-    assert payload["bridge_version"] == "1"
+    assert payload["bridge_version"] == "2"
     assert payload["core_version"] == docintel.__version__
     assert payload["supported_extensions"] == [".pdf", ".docx", ".png"]
 
@@ -49,7 +49,7 @@ def test_extract_document_json_returns_success_envelope(monkeypatch) -> None:
     payload = json.loads(csnakes_adapter.extract_document_json("sample.pdf"))
 
     assert payload["success"] is True
-    assert payload["bridge_version"] == "1"
+    assert payload["bridge_version"] == "2"
     assert payload["result"]["full_text"] == "sample"
     assert payload["result"]["blocks"] == []
     assert payload["result"]["processing_plan"] == {"decisions": [], "warnings": []}
@@ -108,7 +108,7 @@ def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
     payload = json.loads(csnakes_adapter.extract_document_json("missing.pdf"))
 
     assert payload["success"] is False
-    assert payload["bridge_version"] == "1"
+    assert payload["bridge_version"] == "2"
     assert payload["error"] == {
         "type": "FileNotFoundError",
         "message": "missing.pdf",
@@ -268,6 +268,10 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
         if event.get("stage") == "source_unit_completed"
     )
     assert raw_page_event["raw_extraction"]["blocks"][0]["text"].startswith("1. Which planet")
+    assert raw_page_event["_diagnostic"]["bridge_version"] == "2"
+    assert raw_page_event["_diagnostic"]["raw_extraction_status"] == "captured"
+    assert raw_page_event["_diagnostic"]["raw_extraction_json_characters"] > 0
+    assert raw_page_event["_diagnostic"]["python_module"].endswith("csnakes_adapter.py")
     assert len(records) == 1
     assert records[0]["record_type"] == "question"
     assert "Red Planet" in records[0]["text"]
@@ -346,6 +350,10 @@ def test_progressive_bridge_publishes_visual_only_question_for_review(monkeypatc
     assert records[0]["text"] == ""
     assert records[0]["requires_human_review"] is True
     assert records[0]["images"][0]["data_base64"] == image_base64
-    stages = [event.get("stage") for event in events if event.get("event") == "progress"]
+    progress_events = [event for event in events if event.get("event") == "progress"]
+    raw_page_event = next(event for event in progress_events if event.get("stage") == "source_unit_completed")
+    assert raw_page_event["raw_extraction"]["images"][0]["data_base64"] == image_base64
+    assert raw_page_event["_diagnostic"]["raw_extraction_status"] == "captured"
+    stages = [event.get("stage") for event in progress_events]
     assert "question_scan_completed" in stages
     assert "record_published_to_consumer" in stages
