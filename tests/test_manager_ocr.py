@@ -81,7 +81,7 @@ def test_manager_attaches_ocr_to_originating_image_block() -> None:
     )
 
     stages = [event["stage"] for event in events]
-    assert "ocr_attempt_started" in stages
+    assert "ocr_attempt_starting" in stages
     assert "ocr_attempt_completed" in stages
     completed_event = next(event for event in events if event["stage"] == "ocr_attempt_completed")
     assert "1 text observation" in completed_event["detail"]
