@@ -178,6 +178,7 @@ def test_async_pdf_record_producer_emits_completed_records(tmp_path: Path):
     document.close()
 
     backend = FakePageBackend()
+    events = []
 
     def detect(units):
         if len(units) == 2:
@@ -191,10 +192,10 @@ def test_async_pdf_record_producer_emits_completed_records(tmp_path: Path):
         return ()
 
     async def collect():
-        assembler = IncrementalRecordAssembler(detect)
+        assembler = IncrementalRecordAssembler(detect, event_callback=events.append)
         return [
             task async for task in iter_pdf_record_tasks(
-                source, assembler, backend=backend
+                source, assembler, backend=backend, progress_callback=events.append
             )
         ]
 
@@ -203,6 +204,15 @@ def test_async_pdf_record_producer_emits_completed_records(tmp_path: Path):
     assert tasks[0].record_id == "two-page-record"
     assert tasks[0].unit_ids == ("pdf:1", "pdf:2")
     assert backend.pages == [1, 2]
+    outcomes = {
+        event["page"]: event
+        for event in events
+        if event.get("stage") == "page_processing_outcome"
+    }
+    assert outcomes[1]["outcome"] == "context_retained_pending_boundary"
+    assert outcomes[1]["pending_unit_count"] == 1
+    assert outcomes[2]["outcome"] == "records_emitted"
+    assert outcomes[2]["records_emitted"] == 1
 
 
 
