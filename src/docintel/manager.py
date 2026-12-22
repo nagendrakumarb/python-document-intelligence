@@ -568,20 +568,24 @@ class DocumentIntelligenceManager:
                     updated_blocks.append(block)
                     continue
                 if block.block_id in completed_ocr_ids:
-                    report(
+                    updated_blocks.append(block)
+                    if not report(
                         "ocr_block_skipped", completed, total,
                         f"Block {block.block_id}: OCR skipped because this block is already complete in the checkpoint.",
-                    )
-                    updated_blocks.append(block)
+                    ):
+                        stopped = True
+                        break
                     continue
                 asset = assets.get(block.asset_id or "")
                 encoded = asset.get("data_base64") if asset else None
                 if index not in work_indexes or not isinstance(encoded, str) or not encoded:
-                    report(
+                    updated_blocks.append(block)
+                    if not report(
                         "ocr_block_skipped", completed, total,
                         f"Block {block.block_id}: OCR was not attempted because no embedded image bytes were available.",
-                    )
-                    updated_blocks.append(block)
+                    ):
+                        stopped = True
+                        break
                     continue
 
                 mime_type = str(asset.get("mime_type") or "image/png").lower()
