@@ -222,6 +222,18 @@ def test_visual_only_question_is_preserved_for_human_review_without_ocr_text():
     assert trailing[0].payload["images"][0]["id"] == "puzzle-2"
 
 
+def test_explicitly_decorative_visual_is_not_emitted_as_a_question():
+    unit = _unit(
+        0,
+        kind="image",
+        asset="page-logo",
+        attributes={"decorative": True, "role": "decorative"},
+    )
+
+    assert detect_question_boundaries((unit,)) == ()
+    assert finalize_question_record((unit,)) is None
+
+
 def test_text_question_with_image_is_classified_as_combined():
     units = (
         _unit(0, "1. Identify the object shown.", kind="text"),
