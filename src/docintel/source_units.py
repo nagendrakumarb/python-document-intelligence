@@ -20,7 +20,6 @@ from docintel.models import (
     metadata_for,
 )
 
-
 PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
 
 
