@@ -101,7 +101,10 @@ def _is_decorative_visual(metadata: dict[str, Any]) -> bool:
     return False
 
 
-def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
+def _question_start(
+    unit: SourceUnit,
+    context_units: tuple[SourceUnit, ...] = (),
+) -> tuple[str, str] | None:
     for metadata, text in _block_text(unit):
         marker = _marker_in_text(text)
         if marker is not None:
@@ -149,7 +152,18 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
         if metadata.get("kind") in {"image", "visual", "composite"}
         and not _is_decorative_visual(metadata)
     ]
-    has_text_context = any(text.strip() for _, text in _block_text(unit))
+    page_number = unit.location.get("page_number")
+    relevant_units = context_units or (unit,)
+    has_text_context = any(
+        text.strip()
+        for candidate in relevant_units
+        for metadata, text in _block_text(candidate)
+        if text.strip()
+        and (
+            (metadata.get("source", {}).get("page_number") or candidate.location.get("page_number"))
+            == page_number
+        )
+    )
     for metadata in visual_blocks:
         attributes = metadata.get("attributes")
         values = attributes if isinstance(attributes, dict) else {}
@@ -267,7 +281,7 @@ def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBou
     starts: list[tuple[int, str]] = []
     text_question_already_started = False
     for index, unit in enumerate(units):
-        marker = _question_start(unit)
+        marker = _question_start(unit, units)
         if marker is None:
             continue
         has_text_marker = any(
@@ -299,10 +313,10 @@ def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBou
 
 def finalize_question_record(units: tuple[SourceUnit, ...]) -> RecordBoundary | None:
     """At EOF, emit the trailing question only when a numbered start exists."""
-    if not units or not any(_question_start(unit) for unit in units):
+    if not units or not any(_question_start(unit, units) for unit in units):
         return None
     marker = next(
-        (found for unit in units if (found := _question_start(unit)) is not None),
+        (found for unit in units if (found := _question_start(unit, units)) is not None),
         None,
     )
     if marker is None:
