@@ -114,6 +114,9 @@ def iter_pdf_page_units(
                 "text_characters": text_characters,
                 "ocr_observation_count": observation_count,
                 "warning_count": warning_count,
+                # Preserve the complete backend page result before block splitting,
+                # question detection, or record assembly can transform it.
+                "raw_extraction": extraction.to_dict(),
                 "detail": (
                     f"Page {page_number} extraction completed using "
                     f"{extraction.engine or 'an unspecified backend'}: "
