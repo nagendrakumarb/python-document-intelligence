@@ -68,27 +68,21 @@ async def run_record_pipeline(
 ) -> list[dict[str, Any]]:
     """Run one producer and one handler with bounded in-memory buffering.
 
-    The producer continues discovering records while the handler works. A full
-    queue naturally pauses the producer until the handler takes another task.
-    A record is published only after its handler succeeds and its checkpoint is
-    committed. Cancelling this coroutine cancels both stages; committed records
-    remain durable and can be skipped by the producer on resume.
+    Lifecycle callbacks are best-effort diagnostics: a reporting failure never
+    interrupts extraction, record handling, checkpointing, or publication.
     """
     if queue_capacity < 1:
         raise ValueError("queue_capacity must be at least 1")
 
-    queue: asyncio.Queue[RecordTask | object] = asyncio.Queue(
-        maxsize=queue_capacity
-    )
+    queue: asyncio.Queue[RecordTask | object] = asyncio.Queue(maxsize=queue_capacity)
     completed: list[dict[str, Any]] = []
 
-    async def emit(event: str, **details: Any) -> None:
+    async def emit(stage: str, **details: Any) -> None:
         if event_callback is None:
             return
         try:
-            await _invoke(event_callback, {"stage": event, **details})
+            await _invoke(event_callback, {"stage": stage, **details})
         except Exception:
-            # Diagnostic reporting must never break document processing.
             return
 
     async def produce() -> None:
@@ -111,32 +105,10 @@ async def run_record_pipeline(
                 "payload": task.payload,
                 "next_unit_index": task.next_unit_index,
             }
-            if checkpoint is not None:
-                queued = checkpoint.enqueue_task(task_data)
-                if not queued:
-                    await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
-                    continue
+            if checkpoint is not None and not checkpoint.enqueue_task(task_data):
+                await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
+                continue
             await emit("record_queued", record_id=task.record_id, unit_ids=list(task.unit_ids), queue_size=queue.qsize())
-            await queue.put(task)
-        await queue.put(_STOP)
-                        record_id=item["record_id"],
-                        unit_ids=tuple(item["unit_ids"]),
-                        payload=dict(item["payload"]),
-                        next_unit_index=int(item["next_unit_index"]),
-                    )
-                )
-        async for task in producer():
-            if not isinstance(task, RecordTask):
-                raise TypeError("producer must yield RecordTask instances")
-            if checkpoint is not None:
-                queued = checkpoint.enqueue_task({
-                    "record_id": task.record_id,
-                    "unit_ids": list(task.unit_ids),
-                    "payload": task.payload,
-                    "next_unit_index": task.next_unit_index,
-                })
-                if not queued:
-                    continue
             await queue.put(task)
         await queue.put(_STOP)
 
@@ -157,12 +129,7 @@ async def run_record_pipeline(
                     raise
                 await emit("record_handler_completed", record_id=task.record_id)
                 if checkpoint is not None:
-                    checkpoint.commit_record(
-                        task.record_id,
-                        task.unit_ids,
-                        result,
-                        task.next_unit_index,
-                    )
+                    checkpoint.commit_record(task.record_id, task.unit_ids, result, task.next_unit_index)
                     await emit("record_checkpoint_committed", record_id=task.record_id, next_unit_index=task.next_unit_index)
                 completed.append(result)
                 if publish is not None:
