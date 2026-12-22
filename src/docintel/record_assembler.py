@@ -52,7 +52,7 @@ class IncrementalRecordAssembler:
             return
         try:
             self._event_callback({"stage": stage, **details})
-        except Exception as exc:  # noqa: BLE001 - preserve stop signal; ignore telemetry failures
+        except Exception as exc:
             # Preserve the bridge stop signal; ignore only ordinary telemetry failures.
             if type(exc).__name__ == "_StopRequested":
                 raise
