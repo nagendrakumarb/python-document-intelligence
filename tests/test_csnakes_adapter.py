@@ -268,3 +268,78 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
     assert "Red Planet" in records[0]["text"]
     assert records[0]["options"] == ["A. Venus", "B. Mars", "C. Jupiter", "D. Mercury"]
     assert records[0]["answers"] == ["Answer: B"]
+
+def test_progressive_bridge_publishes_visual_only_question_for_review(monkeypatch, tmp_path):
+    """A visual question must reach the consumer even when OCR has no text."""
+    import base64
+    import fitz
+
+    from docintel.models import (
+        ContentBlock,
+        DocumentMetadata,
+        ExtractionResult,
+        SourceLocation,
+    )
+
+    source_path = tmp_path / "visual-question.pdf"
+    pdf = fitz.open()
+    pdf.new_page()
+    pdf.save(source_path)
+    pdf.close()
+    image_bytes = b"original-visual-question"
+    image_base64 = base64.b64encode(image_bytes).decode("ascii")
+
+    class VisualPageBackend:
+        def __init__(self, options=None):
+            self.options = options
+
+        def extract_page(self, path, page_number):
+            metadata = DocumentMetadata(
+                source_path=str(source_path),
+                filename=source_path.name,
+                extension=".pdf",
+                size_bytes=source_path.stat().st_size,
+            )
+            block = ContentBlock(
+                block_id="visual-question-1",
+                sequence=0,
+                kind="image",
+                source=SourceLocation(page_number=page_number, source_region="figure:1"),
+                asset_id="visual-question-1",
+            )
+            return ExtractionResult(
+                metadata=metadata,
+                content_type="pdf",
+                blocks=(block,),
+                images=({
+                    "id": "visual-question-1",
+                    "data_base64": image_base64,
+                    "format": "png",
+                },),
+                engine="visual-test-backend",
+            )
+
+    monkeypatch.setattr("docintel.incremental.DoclingBackend", VisualPageBackend)
+    progress_path = tmp_path / "visual-events.jsonl"
+    result = json.loads(
+        csnakes_adapter.extract_questions_jsonl_with_progress(
+            str(source_path),
+            str(progress_path),
+            str(tmp_path / "stop"),
+            str(tmp_path / "visual-checkpoint.json"),
+        )
+    )
+    events = [json.loads(line) for line in progress_path.read_text(encoding="utf-8").splitlines()]
+    records = [event["record"] for event in events if event.get("event") == "record_completed"]
+
+    assert result["success"] is True
+    assert result["completed_this_run"] == 1
+    assert len(records) == 1
+    assert records[0]["record_type"] == "question"
+    assert records[0]["representation"] == "visual_only"
+    assert records[0]["text"] == ""
+    assert records[0]["requires_human_review"] is True
+    assert records[0]["images"][0]["data_base64"] == image_base64
+    stages = [event.get("stage") for event in events if event.get("event") == "progress"]
+    assert "question_scan_completed" in stages
+    assert "record_published_to_consumer" in stages
