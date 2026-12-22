@@ -481,6 +481,10 @@ async def iter_pdf_record_tasks(
             yield task
 
     if current_page is not None and page_index is not None:
+        final_tasks = assembler.flush()
+        current_page_records += len(final_tasks)
+        for task in final_tasks:
+            yield task
         await save_page(current_page, page_index, current_page_records)
 
 def iter_csv_row_units(
