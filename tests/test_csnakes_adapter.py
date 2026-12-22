@@ -9,7 +9,6 @@ import docintel
 from docintel import csnakes_adapter
 from docintel.models import ProcessingPlan, TextObservation
 
-
 def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatch) -> None:
     class FakeService:
         supported_extensions = (".pdf", ".docx", ".png")
@@ -20,7 +19,6 @@ def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatc
     assert payload["bridge_version"] == "1"
     assert payload["core_version"] == docintel.__version__
     assert payload["supported_extensions"] == [".pdf", ".docx", ".png"]
-
 
 def test_extract_document_json_returns_success_envelope(monkeypatch) -> None:
     class FakeResult:
@@ -54,7 +52,6 @@ def test_extract_document_json_returns_success_envelope(monkeypatch) -> None:
     assert payload["result"]["blocks"] == []
     assert payload["result"]["processing_plan"] == {"decisions": [], "warnings": []}
     assert payload["result"]["ocr_confidence_assessments"] == {}
-
 
 def test_extract_document_json_exposes_conservative_ocr_confidence(monkeypatch) -> None:
     observation = TextObservation(
@@ -95,7 +92,6 @@ def test_extract_document_json_exposes_conservative_ocr_confidence(monkeypatch) 
     assert assessment["requires_human_review"] is True
     assert assessment["rationale"] == "The engine-reported score is below the low-score threshold."
 
-
 def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
     class FakeManager:
         def __init__(self, ocr_manager):
@@ -113,7 +109,6 @@ def test_extract_document_json_returns_structured_error(monkeypatch) -> None:
         "type": "FileNotFoundError",
         "message": "missing.pdf",
     }
-
 
 def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path) -> None:
     from docintel.record_checkpoint import RecordCheckpointStore
@@ -178,8 +173,6 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
     assert events[3]["record_id"] == "question-new"
     assert events[3]["next_unit_index"] == 2
 
-
-
 def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkeypatch, tmp_path):
     """Exercise the real bridge, PDF producer, detector, checkpoint and JSONL publisher.
 
@@ -224,8 +217,8 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
                 kind="text",
                 source=SourceLocation(page_number=page_number),
                 text=(
-                    "1. Which planet is known as the Red Planet?\\n"
-                    "A. Venus\\nB. Mars\\nC. Jupiter\\nD. Mercury\\n"
+                    "1. Which planet is known as the Red Planet?\n"
+                    "A. Venus\nB. Mars\nC. Jupiter\nD. Mercury\n"
                     "Answer: B"
                 ),
             )
