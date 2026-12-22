@@ -121,6 +121,19 @@ def test_option_labels_do_not_create_question_boundaries():
     assert len(assembler.pending_units) == 2
 
 
+def test_option_labels_beyond_d_are_detected():
+    units = (
+        _unit(0, "1. Select all that apply."),
+        _unit(1, "A) One\nB) Two\nC) Three\nD) Four\nE) Five\nF) Six"),
+        _unit(2, "2. Next question."),
+    )
+    completed = detect_question_boundaries(units)
+    assert len(completed) == 1
+    assert completed[0].payload["options"] == [
+        "A) One", "B) Two", "C) Three", "D) Four", "E) Five", "F) Six",
+    ]
+
+
 def test_ambiguous_missing_options_and_answer_are_flagged_for_review():
     units = (
         _unit(0, "1. Explain the diagram."),
