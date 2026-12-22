@@ -10,7 +10,6 @@ from docintel import csnakes_adapter
 from docintel.models import ProcessingPlan, TextObservation
 
 
-
 def test_capabilities_json_exposes_core_version_and_supported_formats(monkeypatch) -> None:
     class FakeService:
         supported_extensions = (".pdf", ".docx", ".png")
