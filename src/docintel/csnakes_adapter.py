@@ -11,6 +11,9 @@ from __future__ import annotations
 import asyncio
 import json
 import platform
+import hashlib
+import sys
+import threading
 from pathlib import Path
 from dataclasses import asdict
 from typing import Any
@@ -92,10 +95,35 @@ def extract_questions_jsonl_with_progress(
     stop_file = Path(stop_path)
     progress_file.parent.mkdir(parents=True, exist_ok=True)
 
+    # Source extraction and lifecycle callbacks can run on different threads.
+    # A large JSON line may require several underlying writes, so serialize
+    # complete records under one lock to prevent interleaved JSONL.
+    write_lock = threading.Lock()
+
     def write_event(event: dict[str, Any]) -> None:
-        with progress_file.open("a", encoding="utf-8", newline="\n") as stream:
-            stream.write(json.dumps(event, ensure_ascii=False) + "\n")
-            stream.flush()
+        line = json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n"
+        with write_lock:
+            with progress_file.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(line)
+                stream.flush()
+
+    from docintel import source_units
+
+    def module_identity(module: Any) -> dict[str, Any]:
+        location = Path(module.__file__).resolve()
+        try:
+            digest = hashlib.sha256(location.read_bytes()).hexdigest()
+        except OSError:
+            digest = None
+        return {"path": str(location), "sha256": digest}
+
+    runtime = {
+        "adapter": module_identity(sys.modules[__name__]),
+        "source_units": module_identity(source_units),
+        "python_version": platform.python_version(),
+        "python_executable": sys.executable,
+        "entry_point": "extract_questions_jsonl_with_progress",
+    }
 
     def report(progress: dict[str, Any]) -> bool:
         # Preserve the exact Python event, including the unmodified page-level
@@ -105,6 +133,7 @@ def extract_questions_jsonl_with_progress(
             "bridge_version": BRIDGE_VERSION,
             "python_module": str(Path(__file__).resolve()),
             "package_root": str(Path(__file__).resolve().parent.parent),
+            "runtime": runtime,
         }
         if progress.get("stage") == "source_unit_completed" and progress.get("page_number") is not None:
             raw_extraction = progress.get("raw_extraction")
@@ -116,7 +145,15 @@ def extract_questions_jsonl_with_progress(
                     "PDF page extraction completed without raw_extraction; "
                     "refusing to report a successful diagnostic capture."
                 )
-            serialized = json.dumps(raw_extraction, ensure_ascii=False)
+            try:
+                serialized = json.dumps(raw_extraction, ensure_ascii=False, allow_nan=False)
+            except (TypeError, ValueError) as exc:
+                diagnostic["raw_extraction_status"] = "serialization_failed"
+                diagnostic["error"] = f"{type(exc).__name__}: {exc}"
+                event.pop("raw_extraction", None)
+                event["_diagnostic"] = diagnostic
+                write_event(event)
+                raise ValueError("PDF raw extraction could not be serialized") from exc
             diagnostic.update({
                 "raw_extraction_status": "captured",
                 "raw_extraction_json_characters": len(serialized),
