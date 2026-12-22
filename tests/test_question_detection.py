@@ -3,6 +3,7 @@ from __future__ import annotations
 from docintel.models import (
     ContentBlock,
     DocumentMetadata,
+    ExtractedText,
     ExtractionResult,
     SourceLocation,
 )
@@ -247,3 +248,42 @@ def test_text_question_with_image_is_classified_as_combined():
     assert completed[0].payload["representation"] == "combined"
     assert "Identify the object shown." in completed[0].payload["text"]
     assert completed[0].payload["images"][0]["id"] == "object-1"
+
+
+
+def test_question_markers_are_detected_when_backend_returns_text_without_blocks():
+    metadata = DocumentMetadata(
+        source_path="/fixtures/text-only.pdf",
+        filename="text-only.pdf",
+        extension=".pdf",
+        size_bytes=100,
+    )
+
+    def text_only_unit(index: int, text: str) -> SourceUnit:
+        page = index + 1
+        return SourceUnit(
+            unit_id=f"pdf:{page}",
+            index=index,
+            source_kind="pdf_page",
+            location={"page_number": page},
+            extraction=ExtractionResult(
+                metadata=metadata,
+                content_type="pdf",
+                text=(ExtractedText(text=text, page_number=page),),
+                blocks=(),
+                engine="text-only-test-backend",
+            ),
+        )
+
+    units = (
+        text_only_unit(0, "1. Which statement is correct?\\nA) Alpha\\nB) Beta"),
+        text_only_unit(1, "2. Which statement follows?"),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    assert completed[0].payload["representation"] == "text"
+    assert "Which statement is correct?" in completed[0].payload["text"]
+    assert completed[0].payload["options"] == ["A) Alpha", "B) Beta"]
+    assert completed[0].payload["blocks"][0]["attributes"]["fallback_from_extraction_text"] is True
