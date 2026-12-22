@@ -391,48 +391,28 @@ async def iter_pdf_record_tasks(
             current_page_records = 0
         current_page = page_number
         page_index = page_number - 1
-        # Report the actual inputs presented to question detection for this
-        # source block. Page extraction progress alone is not evidence that
-        # question recognition ran or that a question marker was found.
-        block_texts = []
-        ocr_observation_count = 0
-        visual_block_count = 0
-        for content_block in unit.extraction.blocks:
-            if content_block.text:
-                block_texts.append(content_block.text)
-            if content_block.text_observations:
-                ocr_observation_count += len(content_block.text_observations)
-                block_texts.extend(
-                    observation.text for observation in content_block.text_observations
-                )
-            if content_block.kind in {"image", "visual", "composite"}:
-                visual_block_count += 1
-        inspected_text = "\\n".join(block_texts)
-        marker_lines = [
-            line.strip() for line in inspected_text.splitlines()
-            if _QUESTION_MARKER_LINE.match(line)
-        ]
+        # Boundary evaluation is delegated to the injected record policy.
+        # Source normalization and streaming telemetry remain domain-neutral.
+        inspected_text = "\\n".join(
+            content_block.text or ""
+            for content_block in unit.extraction.blocks
+        )
         report({
-            "stage": "question_scan_completed",
+            "stage": "record_boundary_evaluation_started",
             "completed": page_number,
             "page": page_number,
-            "block_id": unit.location.get("block_id", unit.unit_id),
+            "source_unit_id": unit.unit_id,
+            "source_kind": unit.source_kind,
             "text_characters": len(inspected_text),
-            "question_marker_count": len(marker_lines),
-            "ocr_observation_count": ocr_observation_count,
-            "visual_block_count": visual_block_count,
+            "block_count": len(unit.extraction.blocks),
+            "image_count": len(unit.extraction.images),
+            "table_count": len(unit.extraction.tables),
             "detail": (
-                f"Page {page_number}: question boundary scan executed for "
-                f"{unit.location.get('block_id', unit.unit_id)}; "
-                f"inspected {len(inspected_text)} text characters, "
-                f"found {len(marker_lines)} numbered question marker(s), "
-                f"received {ocr_observation_count} OCR observation(s), "
-                f"and retained {visual_block_count} visual block(s)."
-                + (
-                    f" Marker examples: {marker_lines[:3]!r}."
-                    if marker_lines else
-                    " No numbered question marker was present in the text supplied to the detector."
-                )
+                f"Page {page_number}: submitted source unit {unit.unit_id} "
+                f"to the configured record-boundary policy; "
+                f"{len(unit.extraction.blocks)} block(s), "
+                f"{len(unit.extraction.images)} image(s), "
+                f"{len(unit.extraction.tables)} table(s)."
             ),
         })
         tasks = assembler.add(unit)
@@ -445,11 +425,11 @@ async def iter_pdf_record_tasks(
             )
         else:
             detail = (
-                f"Page {page_number}: no confirmed question boundary in this block; "
+                f"Page {page_number}: the configured policy did not confirm a complete record in this unit; "
                 f"{pending_count} source unit(s) retained for cross-block/page context. Deferred, not rejected."
             )
         report({
-            "stage": "question_boundary_decision",
+            "stage": "record_boundary_decision",
             "completed": page_number,
             "page": page_number,
             "records_emitted_from_block": len(tasks),

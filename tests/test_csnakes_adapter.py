@@ -262,7 +262,9 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
     assert "source_unit_completed" in stages
     assert "content_block_inspected" in stages
     assert stages.index("source_unit_completed") < stages.index("content_block_inspected")
-    assert "question_scan_completed" in stages
+    assert "record_boundary_evaluation_started" in stages
+    assert "record_boundary_decision" in stages
+    assert "question_scan_completed" not in stages
     assert "page_processing_outcome" in stages
     assert "record_checkpoint_committed" in stages
     raw_page_event = next(
