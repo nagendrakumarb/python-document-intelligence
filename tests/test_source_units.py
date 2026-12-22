@@ -492,6 +492,9 @@ def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Pa
     assert completed["block_kinds"] == {"text": 2, "image": 1}
     assert completed["image_count"] == 1
     assert completed["ocr_observation_count"] == 0
+    assert completed["raw_extraction"]["engine"] == "fixture"
+    assert completed["raw_extraction"]["blocks"][0]["text"] == "1. First question?"
+    assert completed["raw_extraction"]["images"][0]["data_base64"] == "aW1hZ2U="
     assert "does not establish that OCR was attempted or failed" in completed["detail"]
     assert all("OCR observations=0" in event["detail"] for event in inspected)
     assert "text preview='1. First question?'" in inspected[0]["detail"]
