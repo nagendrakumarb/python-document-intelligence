@@ -85,13 +85,6 @@ def iter_pdf_page_units(
                 "detail": f"Extracting PDF page {page_number} of {total_pages}",
             })
         extraction = extractor.extract_page(path, page_number)
-        yield SourceUnit(
-            unit_id=unit_id,
-            index=page_number - 1,
-            source_kind="pdf_page",
-            location={"page_number": page_number},
-            extraction=extraction,
-        )
         if progress_callback is not None:
             block_kinds: dict[str, int] = {}
             for block in extraction.blocks:
@@ -136,6 +129,15 @@ def iter_pdf_page_units(
                 ),
             })
 
+        # Publish the original backend page payload before yielding it to the
+        # content-block splitter or any downstream question-boundary logic.
+        yield SourceUnit(
+            unit_id=unit_id,
+            index=page_number - 1,
+            source_kind="pdf_page",
+            location={"page_number": page_number},
+            extraction=extraction,
+        )
 
 
 def iter_pdf_content_block_units(
