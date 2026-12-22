@@ -93,11 +93,44 @@ def iter_pdf_page_units(
             extraction=extraction,
         )
         if progress_callback is not None:
+            block_kinds: dict[str, int] = {}
+            for block in extraction.blocks:
+                block_kinds[block.kind] = block_kinds.get(block.kind, 0) + 1
+            observation_count = sum(
+                len(block.text_observations) for block in extraction.blocks
+            )
+            text_characters = sum(len(item.text) for item in extraction.text)
+            warning_count = len(extraction.warnings)
             progress_callback({
                 "stage": "source_unit_completed",
                 "completed": page_number,
                 "total": total_pages,
-                "detail": f"PDF page {page_number} extracted",
+                "page_number": page_number,
+                "engine": extraction.engine,
+                "block_count": len(extraction.blocks),
+                "block_kinds": block_kinds,
+                "image_count": len(extraction.images),
+                "table_count": len(extraction.tables),
+                "text_characters": text_characters,
+                "ocr_observation_count": observation_count,
+                "warning_count": warning_count,
+                "detail": (
+                    f"Page {page_number} extraction completed using "
+                    f"{extraction.engine or 'an unspecified backend'}: "
+                    f"{len(extraction.blocks)} normalized block(s) {block_kinds}, "
+                    f"{text_characters} extracted text character(s), "
+                    f"{len(extraction.images)} image asset(s), "
+                    f"{len(extraction.tables)} table(s), "
+                    f"{observation_count} OCR text observation(s), "
+                    f"{warning_count} warning(s). "
+                    + (
+                        "No normalized content blocks were supplied; the page payload "
+                        "will be retained as one fallback unit."
+                        if not extraction.blocks else
+                        "OCR observations describe backend output only; zero observations "
+                        "does not establish that OCR was attempted or failed."
+                    )
+                ),
             })
 
 
@@ -126,6 +159,16 @@ def iter_pdf_content_block_units(
     ):
         extraction = page_unit.extraction
         if not extraction.blocks:
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "page_fallback_unit",
+                    "completed": page_unit.location["page_number"],
+                    "detail": (
+                        f"Page {page_unit.location['page_number']}: backend supplied no normalized "
+                        "content blocks. Retaining the complete page extraction as a fallback unit; "
+                        "question detection will use only the text/metadata present in that payload."
+                    ),
+                })
             yield SourceUnit(
                 unit_id=page_unit.unit_id,
                 index=page_unit.index * 1_000_000,
