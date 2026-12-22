@@ -508,7 +508,7 @@ def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Pa
 
 
 
-def test_pdf_text_block_splits_keyword_question_headings_without_punctuation(tmp_path: Path):
+def test_pdf_text_block_preserves_domain_specific_markers_intact(tmp_path: Path):
     from docintel.source_units import iter_pdf_content_block_units
 
     source = tmp_path / "keyword-questions.pdf"
@@ -516,27 +516,19 @@ def test_pdf_text_block_splits_keyword_question_headings_without_punctuation(tmp
     document.new_page()
     document.save(source)
     document.close()
-
     metadata = DocumentMetadata(
-        source_path=str(source),
-        filename=source.name,
-        extension=".pdf",
+        source_path=str(source), filename=source.name, extension=".pdf",
         size_bytes=source.stat().st_size,
     )
-    block = ContentBlock(
-        block_id="keyword-question-block",
-        sequence=0,
-        kind="text",
-        source=SourceLocation(page_number=1),
-        text="""Question 12
+    original = """Question 12
 Identify the object.
-Q13 State its property.""",
+Q13 State its property."""
+    block = ContentBlock(
+        block_id="keyword-question-block", sequence=0, kind="text",
+        source=SourceLocation(page_number=1), text=original,
     )
     extraction = ExtractionResult(
-        metadata=metadata,
-        content_type="pdf",
-        blocks=(block,),
-        engine="fixture",
+        metadata=metadata, content_type="pdf", blocks=(block,), engine="fixture",
     )
 
     class OnePageBackend:
@@ -544,52 +536,37 @@ Q13 State its property.""",
             return extraction
 
     units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
+    assert len(units) == 1
+    assert units[0].extraction.blocks[0].text == original
+    assert units[0].extraction.full_text == original
 
-    assert len(units) == 2
-    assert "Question 12" in units[0].extraction.blocks[0].text
-    assert "Q13" in units[1].extraction.blocks[0].text
-
-
-def test_pdf_ocr_observations_split_questions_and_keep_confidence(tmp_path: Path):
+def test_pdf_ocr_observations_are_preserved_as_one_source_block(tmp_path: Path):
     from docintel.models import TextObservation
     from docintel.source_units import iter_pdf_content_block_units
 
-    source = tmp_path / "ocr-questions.pdf"
+    source = tmp_path / "ocr-content.pdf"
     document = fitz.open()
     document.new_page()
     document.save(source)
     document.close()
-
     metadata = DocumentMetadata(
-        source_path=str(source),
-        filename=source.name,
-        extension=".pdf",
+        source_path=str(source), filename=source.name, extension=".pdf",
         size_bytes=source.stat().st_size,
+    )
+    original = "1. First item?\nA) Alpha\n2. Second item?\nB) Beta"
+    observation = TextObservation(
+        text=original, engine="easyocr", confidence=0.91,
+        bounding_box=(0.1, 0.2, 0.8, 0.9),
     )
     image_block = ContentBlock(
-        block_id="scanned-page-image",
-        sequence=0,
-        kind="image",
+        block_id="scanned-page-image", sequence=0, kind="image",
         source=SourceLocation(page_number=1, source_region="image:1"),
-        asset_id="scan-1",
-        text_observations=(
-            TextObservation(
-                text="""1. First scanned question?
-A) Alpha
-2. Second scanned question?
-B) Beta""",
-                engine="easyocr",
-                confidence=0.91,
-                bounding_box=(0.1, 0.2, 0.8, 0.9),
-            ),
-        ),
+        asset_id="scan-1", text_observations=(observation,),
     )
     extraction = ExtractionResult(
-        metadata=metadata,
-        content_type="pdf",
+        metadata=metadata, content_type="pdf",
         images=({"id": "scan-1", "data_base64": "aW1hZ2U="},),
-        blocks=(image_block,),
-        engine="fixture",
+        blocks=(image_block,), engine="fixture",
     )
 
     class OnePageBackend:
@@ -597,48 +574,34 @@ B) Beta""",
             return extraction
 
     units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
+    assert len(units) == 1
+    block = units[0].extraction.blocks[0]
+    assert block.text_observations[0].text == original
+    assert block.text_observations[0].engine == "easyocr"
+    assert block.text_observations[0].confidence == 0.91
+    assert block.text_observations[0].bounding_box == (0.1, 0.2, 0.8, 0.9)
+    assert units[0].extraction.images[0]["id"] == "scan-1"
 
-    assert len(units) == 2
-    assert "1. First scanned question?" in units[0].extraction.full_text
-    assert "2. Second scanned question?" in units[1].extraction.full_text
-    for unit in units:
-        observation = unit.extraction.blocks[0].text_observations[0]
-        assert observation.engine == "easyocr"
-        assert observation.confidence == 0.91
-        assert observation.bounding_box == (0.1, 0.2, 0.8, 0.9)
-        assert unit.extraction.blocks[0].asset_id == "scan-1"
-
-
-def test_pdf_content_block_with_multiple_questions_is_split_into_ordered_units(tmp_path: Path):
+def test_pdf_content_block_with_multiple_logical_records_is_not_domain_split(tmp_path: Path):
     from docintel.source_units import iter_pdf_content_block_units
 
-    source = tmp_path / "two-questions-one-block.pdf"
+    source = tmp_path / "multi-record-block.pdf"
     document = fitz.open()
     document.new_page()
     document.save(source)
     document.close()
-
     metadata = DocumentMetadata(
-        source_path=str(source),
-        filename=source.name,
-        extension=".pdf",
+        source_path=str(source), filename=source.name, extension=".pdf",
         size_bytes=source.stat().st_size,
     )
+    original = "1. First record?\nA) One\nB) Two\n2. Second record?\nA) Three\nB) Four"
     combined = ContentBlock(
-        block_id="combined-questions",
-        sequence=0,
-        kind="text",
+        block_id="combined-records", sequence=0, kind="text",
         source=SourceLocation(page_number=1, source_region="paragraph:1"),
-        text=(
-            "1. First question?\nA) One\nB) Two\n"
-            "2. Second question?\nA) Three\nB) Four"
-        ),
+        text=original,
     )
     extraction = ExtractionResult(
-        metadata=metadata,
-        content_type="pdf",
-        blocks=(combined,),
-        engine="fixture",
+        metadata=metadata, content_type="pdf", blocks=(combined,), engine="fixture",
     )
 
     class OnePageBackend:
@@ -646,15 +609,10 @@ def test_pdf_content_block_with_multiple_questions_is_split_into_ordered_units(t
             return extraction
 
     units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
-
-    assert len(units) == 2
-    assert units[0].unit_id.endswith(":part:0")
-    assert units[1].unit_id.endswith(":part:1")
-    assert units[0].extraction.full_text.startswith("1. First question?")
-    assert units[1].extraction.full_text.startswith("2. Second question?")
-    assert [unit.index for unit in units] == sorted(unit.index for unit in units)
-
-
+    assert len(units) == 1
+    assert units[0].extraction.blocks[0].text == original
+    assert units[0].unit_id.endswith(":block:0")
+    assert units[0].index == 0
 
 def test_document_source_dispatcher_routes_text_and_csv_without_domain_assumptions(
     tmp_path: Path,
