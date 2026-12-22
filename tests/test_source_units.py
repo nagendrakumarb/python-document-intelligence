@@ -918,3 +918,44 @@ def test_assembler_reports_trailing_context_deferred_without_finalizer():
     assert len(deferred) == 1
     assert deferred[0]["reason"].startswith("no finalizer configured")
     assert [unit.unit_id for unit in assembler.pending_units] == ["source:pending"]
+
+
+def test_pdf_finalizer_records_are_included_in_last_page_terminal_outcome(tmp_path: Path):
+    source = tmp_path / "one-page.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Trailing question context")
+    document.save(source)
+    document.close()
+    events = []
+
+    def detect(units):
+        return ()
+
+    def finalize(units):
+        if not units:
+            return None
+        return RecordBoundary(
+            record_id="finalized-at-end",
+            payload={"text": "Trailing question context"},
+            consumed_unit_count=len(units),
+        )
+
+    async def collect():
+        assembler = IncrementalRecordAssembler(
+            detect, finalizer=finalize, event_callback=events.append
+        )
+        return [
+            task async for task in iter_pdf_record_tasks(
+                source, assembler, backend=FakePageBackend(), progress_callback=events.append
+            )
+        ]
+
+    tasks = asyncio.run(collect())
+    assert [task.record_id for task in tasks] == ["finalized-at-end"]
+    outcome = next(
+        event for event in events if event.get("stage") == "page_processing_outcome"
+    )
+    assert outcome["page"] == 1
+    assert outcome["outcome"] == "records_emitted"
+    assert outcome["records_emitted"] == 1
