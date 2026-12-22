@@ -74,7 +74,17 @@ def test_manager_attaches_ocr_to_originating_image_block() -> None:
         ocr_manager=OCRManager(FakeOCREngine()),
     )
 
-    analysis = manager.analyze("diagram.png")
+    events = []
+    analysis = manager.analyze(
+        "diagram.png",
+        progress_callback=lambda event: events.append(event) or True,
+    )
+
+    stages = [event["stage"] for event in events]
+    assert "ocr_attempt_started" in stages
+    assert "ocr_attempt_completed" in stages
+    completed_event = next(event for event in events if event["stage"] == "ocr_attempt_completed")
+    assert "1 text observation" in completed_event["detail"]
 
     enriched = analysis.extraction.blocks[0]
     assert enriched.text is None
