@@ -291,14 +291,29 @@ def iter_pdf_content_block_units(
                         f"mean OCR confidence={sum(scores) / len(scores):.3f}"
                         if scores else "OCR confidence not supplied"
                     )
+                    text_preview = " ".join(fragment.split())[:140]
+                    if len(" ".join(fragment.split())) > 140:
+                        text_preview += "…"
+                    observation_previews = [
+                        " ".join(item.text.split())[:80]
+                        for item in observations[:2]
+                        if item.text.strip()
+                    ]
+                    preview_detail = (
+                        f" text preview={text_preview!r}." if text_preview else ""
+                    )
+                    if observation_previews:
+                        preview_detail += f" OCR text preview={observation_previews!r}."
                     progress_callback({
                         "stage": "content_block_inspected",
                         "completed": page_unit.location["page_number"],
                         "detail": (
                             f"Page {page_unit.location['page_number']}: block {block_index + 1}/"
-                            f"{len(extraction.blocks)} ({block.kind}); text characters={len(fragment)}, "
-                            f"linked images={len(selected_images)}, OCR observations={len(observations)}, "
+                            f"{len(extraction.blocks)} id={block.block_id!r} ({block.kind}); "
+                            f"text characters={len(fragment)}, linked images={len(selected_images)}, "
+                            f"OCR observations={len(observations)}, "
                             f"OCR engines={','.join(engines) or 'none'}, {confidence_text}."
+                            f"{preview_detail}"
                         ),
                     })
                 yield SourceUnit(
