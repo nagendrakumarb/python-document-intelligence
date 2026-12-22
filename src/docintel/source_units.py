@@ -352,15 +352,15 @@ async def iter_pdf_record_tasks(
         page_number = int(unit.location.get("page_number", 1))
         if current_page is not None and page_number != current_page:
             await save_page(current_page, int(page_index))
-        if progress_callback is not None:
-            progress_callback({
-                "stage": "page_context_persisted",
-                "completed": current_page,
-                "detail": (
-                    f"Page {current_page}: assembly context checkpointed; "
-                    f"{len(assembler.pending_units)} source unit(s) retained."
-                ),
-            })
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "page_context_persisted",
+                    "completed": current_page,
+                    "detail": (
+                        f"Page {current_page}: assembly context checkpointed; "
+                        f"{len(assembler.pending_units)} source unit(s) retained."
+                    ),
+                })
         current_page = page_number
         page_index = page_number - 1
         tasks = assembler.add(unit)
@@ -387,6 +387,15 @@ async def iter_pdf_record_tasks(
 
     if current_page is not None and page_index is not None:
         await save_page(current_page, page_index)
+        if progress_callback is not None:
+            progress_callback({
+                "stage": "page_context_persisted",
+                "completed": current_page,
+                "detail": (
+                    f"Page {current_page}: assembly context checkpointed; "
+                    f"{len(assembler.pending_units)} source unit(s) retained."
+                ),
+            })
 
 
 def iter_csv_row_units(
