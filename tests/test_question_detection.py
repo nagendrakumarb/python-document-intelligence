@@ -276,7 +276,7 @@ def test_question_markers_are_detected_when_backend_returns_text_without_blocks(
         )
 
     units = (
-        text_only_unit(0, "1. Which statement is correct?\\nA) Alpha\\nB) Beta"),
+        text_only_unit(0, "1. Which statement is correct?\nA) Alpha\nB) Beta"),
         text_only_unit(1, "2. Which statement follows?"),
     )
 
