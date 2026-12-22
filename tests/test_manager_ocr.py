@@ -276,3 +276,36 @@ def test_manager_reextracts_when_checkpoint_source_changes(tmp_path) -> None:
     manager.analyze(str(source), checkpoint_path=checkpoint)
 
     assert backend.calls == 2
+
+
+def test_manager_reports_ocr_skipped_when_image_bytes_are_unavailable() -> None:
+    block = ContentBlock(
+        block_id="picture-without-bytes",
+        sequence=0,
+        kind="image",
+        asset_id="picture-without-bytes",
+    )
+    extraction = ExtractionResult(
+        metadata=DocumentMetadata(
+            source_path="missing-image.png",
+            filename="missing-image.png",
+            extension=".png",
+            size_bytes=0,
+        ),
+        content_type="png",
+        images=({"id": "picture-without-bytes", "mime_type": "image/png"},),
+        blocks=(block,),
+    )
+    engine = CountingOCREngine()
+    manager = DocumentIntelligenceManager(
+        extraction_service=FakeBackend(extraction),
+        ocr_manager=OCRManager(engine),
+    )
+    events = []
+
+    manager.analyze("missing-image.png", progress_callback=lambda event: events.append(event) or True)
+
+    skipped = next(event for event in events if event["stage"] == "ocr_block_skipped")
+    assert "no embedded image bytes" in skipped["detail"]
+    assert not any(event["stage"] == "ocr_attempt_started" for event in events)
+    assert engine.calls == 0
