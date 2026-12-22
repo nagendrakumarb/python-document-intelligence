@@ -101,6 +101,21 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
             marker = _marker_in_text(str(value or ""))
             if marker is not None:
                 return marker
+    # A standalone visual asset is a reviewable question candidate even when
+    # OCR produced no text. The application must preserve the original visual
+    # and let a human confirm its meaning rather than silently discard it.
+    for metadata, _ in _block_text(unit):
+        if metadata.get("kind") not in {"image", "visual", "composite"}:
+            continue
+        asset_id = metadata.get("asset_id") or metadata.get("block_id")
+        if any(
+            str(image.get("id") or "") == str(asset_id)
+            and bool(image.get("data_base64"))
+            for image in unit.extraction.images
+        ):
+            page = metadata.get("source", {}).get("page_number") or unit.location.get("page_number") or 1
+            return str(page), ""
+
     return None
 
 
@@ -145,8 +160,19 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         review_reasons.append("No explicit answer marker was identified.")
     if len(answers) > 1:
         review_reasons.append("Multiple answer markers were found.")
+    representation = (
+        "combined" if lines and images
+        else "text" if lines
+        else "visual_only" if images
+        else "unclassified"
+    )
+    if representation == "visual_only":
+        review_reasons.append(
+            "Visual-only question candidate: original image retained; human interpretation required."
+        )
     return {
         "record_type": "question",
+        "representation": representation,
         "ordinal": ordinal,
         "text": "\n".join(text_parts),
         "blocks": blocks,
