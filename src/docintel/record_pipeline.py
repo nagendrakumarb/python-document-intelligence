@@ -82,7 +82,7 @@ async def run_record_pipeline(
             return
         try:
             await _invoke(event_callback, {"stage": stage, **details})
-        except Exception as exc:  # noqa: BLE001 - preserve stop signal; ignore telemetry failures
+        except Exception as exc:
             if type(exc).__name__ == "_StopRequested":
                 raise
             return
