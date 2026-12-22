@@ -200,12 +200,26 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
 
 
 def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBoundary, ...]:
-    """Emit all questions whose end is confirmed by a following question marker."""
-    starts = [
-        (index, marker[0])
-        for index, unit in enumerate(units)
-        if (marker := _question_start(unit)) is not None
-    ]
+    """Emit questions confirmed by a following text or standalone visual start."""
+    starts: list[tuple[int, str]] = []
+    text_question_already_started = False
+    for index, unit in enumerate(units):
+        marker = _question_start(unit)
+        if marker is None:
+            continue
+        has_text_marker = any(
+            _marker_in_text(text) is not None
+            for _, text in _block_text(unit)
+            if text.strip()
+        )
+        if has_text_marker:
+            starts.append((index, marker[0]))
+            text_question_already_started = True
+        elif not text_question_already_started:
+            # A visual-only block can begin a review candidate. Once a
+            # numbered textual question is underway, following visuals belong
+            # to that question unless another explicit text boundary appears.
+            starts.append((index, marker[0]))
     boundaries: list[RecordBoundary] = []
     for ordinal, ((start, _), (next_start, _)) in enumerate(itertools.pairwise(starts), start=1):
         if next_start > start:
