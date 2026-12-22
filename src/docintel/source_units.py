@@ -240,6 +240,24 @@ def iter_pdf_content_block_units(
                     engine=extraction.engine,
                     blocks=fragment_blocks,
                 )
+                if progress_callback is not None:
+                    observations = fragment_block.text_observations
+                    engines = sorted({str(item.engine) for item in observations if item.engine})
+                    scores = [item.confidence for item in observations if item.confidence is not None]
+                    confidence_text = (
+                        f"mean OCR confidence={sum(scores) / len(scores):.3f}"
+                        if scores else "OCR confidence not supplied"
+                    )
+                    progress_callback({
+                        "stage": "content_block_inspected",
+                        "completed": page_unit.location["page_number"],
+                        "detail": (
+                            f"Page {page_unit.location['page_number']}: block {block_index + 1}/"
+                            f"{len(extraction.blocks)} ({block.kind}); text characters={len(fragment)}, "
+                            f"linked images={len(selected_images)}, OCR observations={len(observations)}, "
+                            f"OCR engines={','.join(engines) or 'none'}, {confidence_text}."
+                        ),
+                    })
                 yield SourceUnit(
                     unit_id=(
                         f"{page_unit.unit_id}:block:{block_index}"
@@ -334,9 +352,37 @@ async def iter_pdf_record_tasks(
         page_number = int(unit.location.get("page_number", 1))
         if current_page is not None and page_number != current_page:
             await save_page(current_page, int(page_index))
+        if progress_callback is not None:
+            progress_callback({
+                "stage": "page_context_persisted",
+                "completed": current_page,
+                "detail": (
+                    f"Page {current_page}: assembly context checkpointed; "
+                    f"{len(assembler.pending_units)} source unit(s) retained."
+                ),
+            })
         current_page = page_number
         page_index = page_number - 1
-        for task in assembler.add(unit):
+        tasks = assembler.add(unit)
+        if progress_callback is not None:
+            pending_count = len(assembler.pending_units)
+            if tasks:
+                detail = (
+                    f"Page {page_number}: detector confirmed {len(tasks)} complete record(s); "
+                    f"{pending_count} source unit(s) remain in assembly context."
+                )
+            else:
+                detail = (
+                    f"Page {page_number}: no confirmed question boundary in this block; "
+                    f"{pending_count} source unit(s) retained for cross-block/page context. "
+                    "Deferred, not rejected."
+                )
+            progress_callback({
+                "stage": "question_boundary_decision",
+                "completed": page_number,
+                "detail": detail,
+            })
+        for task in tasks:
             yield task
 
     if current_page is not None and page_index is not None:
