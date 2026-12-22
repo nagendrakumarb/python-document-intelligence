@@ -116,6 +116,14 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
             page = metadata.get("source", {}).get("page_number") or unit.location.get("page_number") or 1
             return str(page), ""
 
+    # Some PDF backends expose image bytes without normalized image blocks.
+    # Retain those assets as visual candidates too; absence of OCR text is not
+    # evidence that the source page contains no question.
+    for image in unit.extraction.images:
+        if image.get("data_base64"):
+            page = image.get("source_page") or unit.location.get("page_number") or 1
+            return str(page), ""
+
     return None
 
 
