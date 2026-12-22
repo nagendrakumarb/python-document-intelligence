@@ -874,3 +874,37 @@ Question 2: Second question?,Three,Four,B
     assert len(results) == 2
     assert "First question?" in results[0]["text"]
     assert "Second question?" in results[1]["text"]
+
+
+def test_assembler_reports_retained_context_and_confirmed_record_boundary():
+    events = []
+
+    def detect(units):
+        if len(units) < 2:
+            return ()
+        return (RecordBoundary("record:two-units", {"text": "joined"}, 2),)
+
+    assembler = IncrementalRecordAssembler(detect, event_callback=events.append)
+    assert assembler.add(_unit("source:1", 0)) == ()
+    tasks = assembler.add(_unit("source:2", 1))
+
+    assert len(tasks) == 1
+    assert tasks[0].record_id == "record:two-units"
+    stages = [event["stage"] for event in events]
+    assert "source_unit_accepted_by_assembler" in stages
+    assert "record_boundary_not_yet_confirmed" in stages
+    boundary = next(event for event in events if event["stage"] == "record_boundary_emitted")
+    assert boundary["record_id"] == "record:two-units"
+    assert boundary["unit_ids"] == ["source:1", "source:2"]
+
+
+def test_assembler_reports_trailing_context_deferred_without_finalizer():
+    events = []
+    assembler = IncrementalRecordAssembler(lambda units: (), event_callback=events.append)
+    assembler.add(_unit("source:pending", 0))
+
+    assert assembler.flush() == ()
+    deferred = [event for event in events if event["stage"] == "record_finalizer_deferred"]
+    assert len(deferred) == 1
+    assert deferred[0]["reason"].startswith("no finalizer configured")
+    assert [unit.unit_id for unit in assembler.pending_units] == ["source:pending"]
