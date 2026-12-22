@@ -26,6 +26,7 @@ from docintel.ocr import EasyOCREngine, OCRManager
 
 
 BRIDGE_VERSION = "2"
+PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
 
 
 def get_capabilities_json() -> str:

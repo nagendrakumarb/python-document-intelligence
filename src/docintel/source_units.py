@@ -21,6 +21,9 @@ from docintel.models import (
 )
 
 
+PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
+
+
 @dataclass(frozen=True, slots=True)
 class SourceUnit:
     """One bounded piece of a source document with stable provenance."""
