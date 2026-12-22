@@ -52,6 +52,27 @@ def _block_text(unit: SourceUnit) -> list[tuple[dict[str, Any], str]]:
                 "asset_id": block.asset_id,
                 "attributes": block.attributes or {},
             }, ""))
+    # Some adapters populate ExtractionResult.text without normalized
+    # ContentBlock instances. In that shape the page fallback unit still
+    # contains usable native/OCR text, but block-only detection would silently
+    # treat it as empty. Add those segments only when no block supplied text,
+    # avoiding duplicate text when normalized blocks are available.
+    if not any(text.strip() for _, text in found):
+        for index, segment in enumerate(unit.extraction.text):
+            if not segment.text.strip():
+                continue
+            found.append(({
+                "block_id": f"text-segment:{index}",
+                "kind": "text",
+                "source": {
+                    "page_number": segment.page_number or unit.location.get("page_number"),
+                    "sheet_name": segment.sheet_name,
+                    "source_region": segment.source_region,
+                    "bounding_box": None,
+                },
+                "asset_id": None,
+                "attributes": {"fallback_from_extraction_text": True},
+            }, segment.text))
     return found
 
 
