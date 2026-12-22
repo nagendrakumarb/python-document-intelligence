@@ -494,6 +494,8 @@ def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Pa
     assert completed["ocr_observation_count"] == 0
     assert "does not establish that OCR was attempted or failed" in completed["detail"]
     assert all("OCR observations=0" in event["detail"] for event in inspected)
+    assert "text preview='1. First question?'" in inspected[0]["detail"]
+    assert "id='diagram-1'" in inspected[1]["detail"]
     assert [unit.location["page_number"] for unit in units] == [1, 1, 1]
     assert units[1].extraction.images == (
         {"id": "diagram-1", "data_base64": "aW1hZ2U="},
