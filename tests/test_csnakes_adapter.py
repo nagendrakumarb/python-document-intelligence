@@ -263,6 +263,11 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
     assert "question_scan_completed" in stages
     assert "page_processing_outcome" in stages
     assert "record_checkpoint_committed" in stages
+    raw_page_event = next(
+        event for event in progress_events
+        if event.get("stage") == "source_unit_completed"
+    )
+    assert raw_page_event["raw_extraction"]["blocks"][0]["text"].startswith("1. Which planet")
     assert len(records) == 1
     assert records[0]["record_type"] == "question"
     assert "Red Planet" in records[0]["text"]
