@@ -138,17 +138,19 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
             marker = _marker_in_text(str(value or ""))
             if marker is not None:
                 return marker
-    # An embedded image is not automatically a question. PDFs commonly
-    # contain screenshots, profile pictures, logos, advertisements and other
-    # unrelated artwork. A visual-only question is eligible only when the
-    # adapter/classifier explicitly assigns it a question role. Unknown
-    # visuals remain attached to source context for review, but cannot create
-    # a question boundary by themselves.
-    for metadata, _ in _block_text(unit):
-        if metadata.get("kind") not in {"image", "visual", "composite"}:
-            continue
-        if _is_decorative_visual(metadata):
-            continue
+    # An embedded image is not automatically a question. A visual-only page
+    # with exactly one non-decorative image and no accompanying text is a
+    # plausible visual question and must reach human review. If OCR/text
+    # fragments accompany the image (for example, screenshot controls or
+    # profile labels), do not promote the image or those fragments into a
+    # question unless the adapter explicitly assigns a question role.
+    visual_blocks = [
+        metadata for metadata, _ in _block_text(unit)
+        if metadata.get("kind") in {"image", "visual", "composite"}
+        and not _is_decorative_visual(metadata)
+    ]
+    has_text_context = any(text.strip() for _, text in _block_text(unit))
+    for metadata in visual_blocks:
         attributes = metadata.get("attributes")
         values = attributes if isinstance(attributes, dict) else {}
         role = next((
@@ -157,7 +159,15 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
             if isinstance(values.get(key), str)
         ), "")
         normalized_role = str(role).strip().casefold().replace("-", "_").replace(" ", "_")
-        if normalized_role not in {"question", "question_visual", "visual_question", "puzzle_question"}:
+        explicitly_question = normalized_role in {
+            "question", "question_visual", "visual_question", "puzzle_question",
+        }
+        image_only_candidate = (
+            not has_text_context
+            and len(visual_blocks) == 1
+            and len(unit.extraction.images) == 1
+        )
+        if not explicitly_question and not image_only_candidate:
             continue
         asset_id = metadata.get("asset_id") or metadata.get("block_id")
         if any(
