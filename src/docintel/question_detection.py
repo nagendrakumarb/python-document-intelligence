@@ -101,9 +101,22 @@ def _is_decorative_visual(metadata: dict[str, Any]) -> bool:
     return False
 
 
+def _text_context_pages(units: tuple[SourceUnit, ...]) -> frozenset[int | None]:
+    """Index pages containing text once, avoiding repeated whole-document scans."""
+    pages: set[int | None] = set()
+    for candidate in units:
+        fallback_page = candidate.location.get("page_number")
+        for metadata, text in _block_text(candidate):
+            if not text.strip():
+                continue
+            page = metadata.get("source", {}).get("page_number") or fallback_page
+            pages.add(page)
+    return frozenset(pages)
+
+
 def _question_start(
     unit: SourceUnit,
-    context_units: tuple[SourceUnit, ...] = (),
+    text_context_pages: frozenset[int | None] | None = None,
 ) -> tuple[str, str] | None:
     for metadata, text in _block_text(unit):
         marker = _marker_in_text(text)
@@ -153,16 +166,10 @@ def _question_start(
         and not _is_decorative_visual(metadata)
     ]
     page_number = unit.location.get("page_number")
-    relevant_units = context_units or (unit,)
-    has_text_context = any(
-        text.strip()
-        for candidate in relevant_units
-        for metadata, text in _block_text(candidate)
-        if text.strip()
-        and (
-            (metadata.get("source", {}).get("page_number") or candidate.location.get("page_number"))
-            == page_number
-        )
+    has_text_context = (
+        page_number in text_context_pages
+        if text_context_pages is not None
+        else any(text.strip() for _, text in _block_text(unit))
     )
     for metadata in visual_blocks:
         attributes = metadata.get("attributes")
@@ -280,8 +287,9 @@ def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBou
     """Emit questions confirmed by a following text or standalone visual start."""
     starts: list[tuple[int, str]] = []
     text_question_already_started = False
+    text_context_pages = _text_context_pages(units)
     for index, unit in enumerate(units):
-        marker = _question_start(unit, units)
+        marker = _question_start(unit, text_context_pages)
         if marker is None:
             continue
         has_text_marker = any(
@@ -313,10 +321,16 @@ def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBou
 
 def finalize_question_record(units: tuple[SourceUnit, ...]) -> RecordBoundary | None:
     """At EOF, emit the trailing question only when a numbered start exists."""
-    if not units or not any(_question_start(unit, units) for unit in units):
+    if not units:
+        return None
+    text_context_pages = _text_context_pages(units)
+    if not any(_question_start(unit, text_context_pages) for unit in units):
         return None
     marker = next(
-        (found for unit in units if (found := _question_start(unit, units)) is not None),
+        (
+            found for unit in units
+            if (found := _question_start(unit, text_context_pages)) is not None
+        ),
         None,
     )
     if marker is None:
