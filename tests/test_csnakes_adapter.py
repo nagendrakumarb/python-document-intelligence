@@ -272,6 +272,7 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
 def test_progressive_bridge_publishes_visual_only_question_for_review(monkeypatch, tmp_path):
     """A visual question must reach the consumer even when OCR has no text."""
     import base64
+
     import fitz
 
     from docintel.models import (
