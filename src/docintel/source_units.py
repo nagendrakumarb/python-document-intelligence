@@ -365,22 +365,71 @@ async def iter_pdf_record_tasks(
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
     checkpoint: Any = None,
 ):
-    """Yield records from ordered PDF blocks, allowing multiple questions per page.
+    """Yield records from ordered PDF blocks and report each page terminal outcome.
 
-    All blocks from a page are assembled before that page is checkpointed.
-    Pending cross-page context is saved with the page checkpoint, while each
-    completed question is durably queued by the downstream record pipeline.
+    A page is terminal only after all its blocks have been assembled and its
+    pending cross-page context has been checkpointed. A lack of emitted records
+    is reported as an observed outcome, never assigned an invented cause.
     """
     current_page: int | None = None
     page_index: int | None = None
+    current_page_records = 0
 
-    async def save_page(page_number: int, zero_based_index: int) -> None:
+    def report(event: dict[str, Any]) -> None:
+        if progress_callback is not None:
+            progress_callback(event)
+
+    async def save_page(page_number: int, zero_based_index: int, record_count: int) -> None:
         if checkpoint is not None:
             checkpoint.save_pending_record(
                 assembler.pending_state(),
                 completed_unit_id=f"pdf:{page_number}",
                 next_unit_index=zero_based_index + 1,
             )
+        pending = tuple(assembler.pending_units)
+        pending_count = len(pending)
+        if record_count and pending_count:
+            outcome = "records_emitted_and_context_retained"
+            explanation = "Complete record(s) were emitted; additional source context remains pending across units."
+        elif record_count:
+            outcome = "records_emitted"
+            explanation = "One or more complete record(s) were emitted from this page; no assembly context remains pending."
+        elif pending_count:
+            outcome = "context_retained_pending_boundary"
+            explanation = "No complete record was emitted from this page; source context remains pending because no boundary was confirmed."
+        else:
+            outcome = "no_record_or_pending_context"
+            explanation = "No record was emitted and no source context remains pending. The available diagnostics do not establish a more specific cause."
+        report({
+            "stage": "page_processing_outcome",
+            "completed": page_number,
+            "page": page_number,
+            "outcome": outcome,
+            "records_emitted": record_count,
+            "pending_unit_count": pending_count,
+            "pending_unit_ids": [unit.unit_id for unit in pending],
+            "detail": f"Page {page_number}: {explanation}",
+        })
+        report({
+            "stage": "page_context_persisted",
+            "completed": page_number,
+            "page": page_number,
+            "pending_unit_count": pending_count,
+            "detail": f"Page {page_number}: assembly context checkpointed; {pending_count} source unit(s) retained.",
+        })
+
+    for unit_id in sorted(completed_unit_ids):
+        if unit_id.startswith("pdf:"):
+            try:
+                completed_page = int(unit_id.split(":", 1)[1])
+            except ValueError:
+                continue
+            if completed_page < start_page:
+                report({
+                    "stage": "source_page_skipped_checkpoint_complete",
+                    "page": completed_page,
+                    "detail": f"Page {completed_page}: skipped because its source-unit checkpoint is already complete.",
+                })
 
     iterator = iter_pdf_content_block_units(
         source_path,
@@ -394,52 +443,36 @@ async def iter_pdf_record_tasks(
             break
         page_number = int(unit.location.get("page_number", 1))
         if current_page is not None and page_number != current_page:
-            await save_page(current_page, int(page_index))
-            if progress_callback is not None:
-                progress_callback({
-                    "stage": "page_context_persisted",
-                    "completed": current_page,
-                    "detail": (
-                        f"Page {current_page}: assembly context checkpointed; "
-                        f"{len(assembler.pending_units)} source unit(s) retained."
-                    ),
-                })
+            await save_page(current_page, int(page_index), current_page_records)
+            current_page_records = 0
         current_page = page_number
         page_index = page_number - 1
         tasks = assembler.add(unit)
-        if progress_callback is not None:
-            pending_count = len(assembler.pending_units)
-            if tasks:
-                detail = (
-                    f"Page {page_number}: detector confirmed {len(tasks)} complete record(s); "
-                    f"{pending_count} source unit(s) remain in assembly context."
-                )
-            else:
-                detail = (
-                    f"Page {page_number}: no confirmed question boundary in this block; "
-                    f"{pending_count} source unit(s) retained for cross-block/page context. "
-                    "Deferred, not rejected."
-                )
-            progress_callback({
-                "stage": "question_boundary_decision",
-                "completed": page_number,
-                "detail": detail,
-            })
+        current_page_records += len(tasks)
+        pending_count = len(assembler.pending_units)
+        if tasks:
+            detail = (
+                f"Page {page_number}: detector confirmed {len(tasks)} complete record(s); "
+                f"{pending_count} source unit(s) remain in assembly context."
+            )
+        else:
+            detail = (
+                f"Page {page_number}: no confirmed question boundary in this block; "
+                f"{pending_count} source unit(s) retained for cross-block/page context. Deferred, not rejected."
+            )
+        report({
+            "stage": "question_boundary_decision",
+            "completed": page_number,
+            "page": page_number,
+            "records_emitted_from_block": len(tasks),
+            "pending_unit_count": pending_count,
+            "detail": detail,
+        })
         for task in tasks:
             yield task
 
     if current_page is not None and page_index is not None:
-        await save_page(current_page, page_index)
-        if progress_callback is not None:
-            progress_callback({
-                "stage": "page_context_persisted",
-                "completed": current_page,
-                "detail": (
-                    f"Page {current_page}: assembly context checkpointed; "
-                    f"{len(assembler.pending_units)} source unit(s) retained."
-                ),
-            })
-
+        await save_page(current_page, page_index, current_page_records)
 
 def iter_csv_row_units(
     source_path: str | Path,
