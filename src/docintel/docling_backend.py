@@ -41,6 +41,7 @@ class DoclingBackend:
     def __init__(self, options: DoclingOptions | None = None, converter: Any = None) -> None:
         self.options = options or DoclingOptions()
         self._converter = converter
+        self._ocr_configuration_reported = False
 
     @property
     def supported_extensions(self) -> tuple[str, ...]:
@@ -180,7 +181,8 @@ class DoclingBackend:
         }
         if page_range is not None:
             convert_options["page_range"] = page_range
-        if progress_callback is not None and path.suffix.lower() == ".pdf":
+        if (progress_callback is not None and path.suffix.lower() == ".pdf"
+                and not self._ocr_configuration_reported):
             ocr_state = (
                 "disabled" if self.options.do_ocr is False
                 else "enabled" if self.options.do_ocr is True
@@ -196,6 +198,7 @@ class DoclingBackend:
                     "expose per-page OCR invocation or no-text outcomes."
                 ),
             })
+            self._ocr_configuration_reported = True
 
         conversion = self._get_converter().convert(str(path), **convert_options)
         document = conversion.document
