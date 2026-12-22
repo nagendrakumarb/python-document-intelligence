@@ -264,7 +264,7 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
     assert stages.index("source_unit_completed") < stages.index("content_block_inspected")
     assert "record_boundary_evaluation_started" in stages
     assert "record_boundary_decision" in stages
-    assert "question_scan_completed" not in stages
+    assert "question_scan_evaluation_started" not in stages
     assert "page_processing_outcome" in stages
     assert "record_checkpoint_committed" in stages
     raw_page_event = next(
@@ -359,7 +359,7 @@ def test_progressive_bridge_publishes_visual_only_question_for_review(monkeypatc
     assert raw_page_event["raw_extraction"]["images"][0]["data_base64"] == image_base64
     assert raw_page_event["_diagnostic"]["raw_extraction_status"] == "captured"
     stages = [event.get("stage") for event in progress_events]
-    assert "question_scan_completed" in stages
+    assert "record_boundary_evaluation_started" in stages
     assert "record_published_to_consumer" in stages
 
 def test_progressive_bridge_marks_missing_raw_page_payload_as_failure(monkeypatch, tmp_path):

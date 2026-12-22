@@ -393,7 +393,7 @@ async def iter_pdf_record_tasks(
         page_index = page_number - 1
         # Boundary evaluation is delegated to the injected record policy.
         # Source normalization and streaming telemetry remain domain-neutral.
-        inspected_text = "\\n".join(
+        inspected_text = "\n".join(
             content_block.text or ""
             for content_block in unit.extraction.blocks
         )
