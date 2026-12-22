@@ -64,6 +64,22 @@ def _marker_in_text(text: str) -> tuple[str, str] | None:
     return None
 
 
+def _is_decorative_visual(metadata: dict[str, Any]) -> bool:
+    """Recognize explicit decorative roles without guessing from image pixels."""
+    attributes = metadata.get("attributes")
+    values: dict[str, Any] = attributes if isinstance(attributes, dict) else metadata
+    for key in ("decorative", "is_decorative"):
+        if values.get(key) is True:
+            return True
+    for key in ("role", "semantic_role", "content_role", "classification", "artifact_role"):
+        value = values.get(key)
+        if isinstance(value, str) and value.strip().casefold().replace("-", "_") in {
+            "decorative", "ornamental", "background", "watermark", "header_logo", "footer_logo",
+        }:
+            return True
+    return False
+
+
 def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
     for metadata, text in _block_text(unit):
         marker = _marker_in_text(text)
@@ -101,11 +117,17 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
             marker = _marker_in_text(str(value or ""))
             if marker is not None:
                 return marker
-    # A standalone visual asset is a reviewable question candidate even when
-    # OCR produced no text. The application must preserve the original visual
-    # and let a human confirm its meaning rather than silently discard it.
+    # Explicit decorative roles are excluded. Unknown visuals remain reviewable:
+    # without a semantic vision model, pixels alone must not be treated as proof.
+    decorative_ids = {
+        str(metadata.get("asset_id") or metadata.get("block_id"))
+        for metadata, _ in _block_text(unit)
+        if _is_decorative_visual(metadata)
+    }
     for metadata, _ in _block_text(unit):
         if metadata.get("kind") not in {"image", "visual", "composite"}:
+            continue
+        if _is_decorative_visual(metadata):
             continue
         asset_id = metadata.get("asset_id") or metadata.get("block_id")
         if any(
@@ -120,6 +142,9 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
     # Retain those assets as visual candidates too; absence of OCR text is not
     # evidence that the source page contains no question.
     for image in unit.extraction.images:
+        image_id = str(image.get("id") or "")
+        if image_id in decorative_ids or _is_decorative_visual(image):
+            continue
         if image.get("data_base64"):
             page = image.get("source_page") or unit.location.get("page_number") or 1
             return str(page), ""
