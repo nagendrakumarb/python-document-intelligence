@@ -352,3 +352,38 @@ def test_pipeline_reports_producer_failure_with_component_context():
     assert failure["component"] == "producer"
     assert failure["error_type"] == "RuntimeError"
     assert "page extraction failed" in failure["error"]
+
+
+def test_pipeline_preserves_bridge_safe_stop_signal_and_reports_boundary():
+    class _StopRequested(Exception):
+        pass
+
+    events: list[dict] = []
+    handled: list[str] = []
+
+    async def producer():
+        yield RecordTask("r-stop", ("page-4",), {"text": "sample"}, 4)
+
+    async def handler(task):
+        handled.append(task.record_id)
+        return {"id": task.record_id}
+
+    def stop_callback(event):
+        events.append(event)
+        raise _StopRequested()
+
+    async def scenario():
+        try:
+            await run_record_pipeline(
+                producer, handler, event_callback=stop_callback,
+            )
+        except _StopRequested:
+            return
+        raise AssertionError("Expected safe-stop signal to propagate")
+
+    asyncio.run(scenario())
+    assert not handled
+    assert [event["stage"] for event in events] == [
+        "record_queued",
+        "processing_stopped_at_safe_boundary",
+    ]
