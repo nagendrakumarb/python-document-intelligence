@@ -368,6 +368,7 @@ def test_progressive_bridge_marks_missing_raw_page_payload_as_failure(monkeypatc
             "stage": "source_unit_completed",
             "completed": 1,
             "total": 1,
+            "page_number": 1,
             "detail": "legacy page completion",
         })
         return []
