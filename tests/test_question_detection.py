@@ -194,3 +194,44 @@ def test_question_markers_are_detected_inside_csv_and_spreadsheet_cells():
 
     assert len(completed) == 1
     assert "What is the first value?" in completed[0].payload["text"]
+
+def test_visual_only_question_is_preserved_for_human_review_without_ocr_text():
+    units = (
+        _unit(0, kind="image", asset="puzzle-1"),
+        _unit(1, kind="image", asset="puzzle-2", page_number=2),
+    )
+    assembler = IncrementalRecordAssembler(
+        detect_question_boundaries,
+        finalizer=finalize_question_record,
+    )
+
+    assert assembler.add(units[0]) == ()
+    completed = assembler.add(units[1])
+    assert len(completed) == 1
+    payload = completed[0].payload
+    assert payload["representation"] == "visual_only"
+    assert payload["text"] == ""
+    assert payload["visual_asset_ids"] == ["puzzle-1"]
+    assert payload["images"][0]["id"] == "puzzle-1"
+    assert payload["requires_human_review"] is True
+    assert any("Visual-only question candidate" in reason for reason in payload["review_reasons"])
+
+    trailing = assembler.flush()
+    assert len(trailing) == 1
+    assert trailing[0].payload["representation"] == "visual_only"
+    assert trailing[0].payload["images"][0]["id"] == "puzzle-2"
+
+
+def test_text_question_with_image_is_classified_as_combined():
+    units = (
+        _unit(0, "1. Identify the object shown.", kind="text"),
+        _unit(1, kind="image", asset="object-1"),
+        _unit(2, "2. Next question."),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    assert completed[0].payload["representation"] == "combined"
+    assert "Identify the object shown." in completed[0].payload["text"]
+    assert completed[0].payload["images"][0]["id"] == "object-1"
