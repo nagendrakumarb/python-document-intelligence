@@ -126,9 +126,12 @@ def test_docling_backend_forwards_page_progress(tmp_path: Path):
 
     backend.extract(source, progress_callback=events.append)
 
-    assert events == [{
+    assert events[0]["stage"] == "ocr_configuration"
+    assert "unspecified; Docling defaults apply" in events[0]["detail"]
+    assert "does not expose per-page OCR invocation" in events[0]["detail"]
+    assert events[1] == {
         "stage": "document_pages",
         "completed": 1,
         "total": 3,
         "detail": "Page 1 completed",
-    }]
+    }
