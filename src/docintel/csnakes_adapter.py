@@ -22,7 +22,7 @@ from docintel.manager import DocumentIntelligenceManager
 from docintel.ocr import EasyOCREngine, OCRManager
 
 
-BRIDGE_VERSION = "1"
+BRIDGE_VERSION = "2"
 
 
 def get_capabilities_json() -> str:
@@ -98,7 +98,34 @@ def extract_questions_jsonl_with_progress(
             stream.flush()
 
     def report(progress: dict[str, Any]) -> bool:
-        write_event({"event": "progress", **progress})
+        # Preserve the exact Python event, including the unmodified page-level
+        # extraction payload, before Creator performs any question interpretation.
+        event = {"event": "progress", **progress}
+        diagnostic = {
+            "bridge_version": BRIDGE_VERSION,
+            "python_module": str(Path(__file__).resolve()),
+            "package_root": str(Path(__file__).resolve().parent.parent),
+        }
+        if progress.get("stage") == "source_unit_completed":
+            raw_extraction = progress.get("raw_extraction")
+            if not isinstance(raw_extraction, dict):
+                diagnostic["raw_extraction_status"] = "missing"
+                event["_diagnostic"] = diagnostic
+                write_event(event)
+                raise RuntimeError(
+                    "PDF page extraction completed without raw_extraction; "
+                    "refusing to report a successful diagnostic capture."
+                )
+            serialized = json.dumps(raw_extraction, ensure_ascii=False)
+            diagnostic.update({
+                "raw_extraction_status": "captured",
+                "raw_extraction_json_characters": len(serialized),
+                "raw_extraction_block_count": len(raw_extraction.get("blocks", [])),
+                "raw_extraction_image_count": len(raw_extraction.get("images", [])),
+                "raw_extraction_table_count": len(raw_extraction.get("tables", [])),
+            })
+        event["_diagnostic"] = diagnostic
+        write_event(event)
         if stop_file.exists():
             raise _StopRequested()
         return True
