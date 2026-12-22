@@ -14,7 +14,7 @@ _QUESTION_START = re.compile(
     r"^\s*(?:(?:question|q)\s*(?P<keyword_number>\d{1,4})(?:\s*[.)/:\-]\s*|\s+|$)|(?P<number>\d{1,4})\s*[.)/:\-]\s*)(?P<content>.*)$",
     re.IGNORECASE,
 )
-_OPTION_LINE = re.compile(r"^\s*(?:\(?[A-Da-d]\)?[.)]|[A-Da-d][.)])\s+")
+_OPTION_LINE = re.compile(r"^\s*\(?[A-Ha-h]\)?[.)]\s+")
 _ANSWER_LINE = re.compile(r"^\s*(?:correct\s+answer|answer|ans)\s*[:.)\-]", re.IGNORECASE)
 _EXPLANATION_LINE = re.compile(r"^\s*(?:explanation|solution|reason)\s*[:.)\-]", re.IGNORECASE)
 
