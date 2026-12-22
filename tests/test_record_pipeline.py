@@ -326,3 +326,29 @@ def test_event_callback_failure_does_not_interrupt_record_processing():
         producer, handler, event_callback=broken_callback,
     ))
     assert result == [{"id": "r-safe"}]
+
+
+def test_pipeline_reports_producer_failure_with_component_context():
+    events: list[dict] = []
+
+    async def producer():
+        raise RuntimeError("page extraction failed")
+        if False:
+            yield RecordTask("unused", (), {}, 0)
+
+    async def handler(task):
+        return {}
+
+    async def scenario():
+        try:
+            await run_record_pipeline(producer, handler, event_callback=events.append)
+        except RuntimeError as exc:
+            assert str(exc) == "page extraction failed"
+        else:
+            raise AssertionError("Expected producer failure")
+
+    asyncio.run(scenario())
+    failure = next(event for event in events if event["stage"] == "record_processing_failed")
+    assert failure["component"] == "producer"
+    assert failure["error_type"] == "RuntimeError"
+    assert "page extraction failed" in failure["error"]
