@@ -52,8 +52,10 @@ class IncrementalRecordAssembler:
             return
         try:
             self._event_callback({"stage": stage, **details})
-        except Exception:
-            # Activity reporting is best-effort and must not stop extraction.
+        except Exception as exc:
+            # Preserve the bridge stop signal; ignore only ordinary telemetry failures.
+            if type(exc).__name__ == "_StopRequested":
+                raise
             return
 
     @property
