@@ -254,3 +254,75 @@ def test_handler_failure_preserves_committed_records_and_retries_pending_task():
         {"id": "r2", "value": "two"},
     ]
     assert not checkpoint.pending_tasks
+
+
+def test_pipeline_emits_ordered_lifecycle_events_for_queue_commit_and_publish():
+    checkpoint = MemoryCheckpoint()
+    events: list[dict] = []
+
+    async def producer():
+        yield RecordTask("r-lifecycle", ("page-1",), {"text": "sample"}, 1)
+
+    async def handler(task):
+        return {"id": task.record_id, "text": task.payload["text"]}
+
+    async def publish(result):
+        return None
+
+    asyncio.run(run_record_pipeline(
+        producer, handler, checkpoint=checkpoint, publish=publish,
+        event_callback=events.append,
+    ))
+
+    stages = [event["stage"] for event in events]
+    assert stages == [
+        "record_queued",
+        "record_handler_started",
+        "record_handler_completed",
+        "record_checkpoint_committed",
+        "record_published_to_consumer",
+    ]
+    assert all(event["record_id"] == "r-lifecycle" for event in events)
+
+
+def test_pipeline_reports_handler_failure_without_claiming_commit_or_publish():
+    checkpoint = MemoryCheckpoint()
+    events: list[dict] = []
+
+    async def producer():
+        yield RecordTask("r-failed", ("page-2",), {"text": "sample"}, 2)
+
+    async def handler(task):
+        raise RuntimeError("handler exploded")
+
+    async def scenario():
+        try:
+            await run_record_pipeline(
+                producer, handler, checkpoint=checkpoint,
+                event_callback=events.append,
+            )
+        except RuntimeError:
+            return
+        raise AssertionError("Expected handler failure")
+
+    asyncio.run(scenario())
+    stages = [event["stage"] for event in events]
+    assert stages == ["record_queued", "record_handler_started", "record_processing_failed"]
+    assert events[-1]["component"] == "handler"
+    assert not checkpoint.commits
+
+
+def test_event_callback_failure_does_not_interrupt_record_processing():
+    async def producer():
+        yield RecordTask("r-safe", ("page-3",), {"text": "sample"}, 3)
+
+    async def handler(task):
+        return {"id": task.record_id}
+
+    def broken_callback(event):
+        raise RuntimeError("diagnostics unavailable")
+
+    result = asyncio.run(run_record_pipeline(
+        producer, handler, event_callback=broken_callback,
+    ))
+    assert result == [{"id": "r-safe"}]
