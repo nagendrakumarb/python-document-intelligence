@@ -381,11 +381,20 @@ async def iter_pdf_record_tasks(
 
     async def save_page(page_number: int, zero_based_index: int, record_count: int) -> None:
         if checkpoint is not None:
-            checkpoint.save_pending_record(
-                assembler.pending_state(),
-                completed_unit_id=f"pdf:{page_number}",
-                next_unit_index=zero_based_index + 1,
-            )
+            try:
+                checkpoint.save_pending_record(
+                    assembler.pending_state(),
+                    completed_unit_id=f"pdf:{page_number}",
+                    next_unit_index=zero_based_index + 1,
+                )
+            except Exception as exc:
+                report({
+                    "stage": "page_checkpoint_failed",
+                    "page": page_number,
+                    "error_type": type(exc).__name__,
+                    "detail": f"Page {page_number}: checkpoint could not be saved: {type(exc).__name__}: {exc}",
+                })
+                raise
         pending = tuple(assembler.pending_units)
         pending_count = len(pending)
         if record_count and pending_count:
