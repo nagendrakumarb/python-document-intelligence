@@ -88,31 +88,38 @@ async def run_record_pipeline(
             return
 
     async def produce() -> None:
-        if checkpoint is not None:
-            for item in checkpoint.pending_tasks:
-                restored = RecordTask(
-                    record_id=item["record_id"],
-                    unit_ids=tuple(item["unit_ids"]),
-                    payload=dict(item["payload"]),
-                    next_unit_index=int(item["next_unit_index"]),
-                )
-                await emit("record_restored_from_checkpoint", record_id=restored.record_id, unit_ids=list(restored.unit_ids))
-                await queue.put(restored)
-        async for task in producer():
-            if not isinstance(task, RecordTask):
-                raise TypeError("producer must yield RecordTask instances")
-            task_data = {
-                "record_id": task.record_id,
-                "unit_ids": list(task.unit_ids),
-                "payload": task.payload,
-                "next_unit_index": task.next_unit_index,
-            }
-            if checkpoint is not None and not checkpoint.enqueue_task(task_data):
-                await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
-                continue
-            await emit("record_queued", record_id=task.record_id, unit_ids=list(task.unit_ids), queue_size=queue.qsize())
-            await queue.put(task)
-        await queue.put(_STOP)
+        try:
+            if checkpoint is not None:
+                for item in checkpoint.pending_tasks:
+                    restored = RecordTask(
+                        record_id=item["record_id"],
+                        unit_ids=tuple(item["unit_ids"]),
+                        payload=dict(item["payload"]),
+                        next_unit_index=int(item["next_unit_index"]),
+                    )
+                    await emit("record_restored_from_checkpoint", record_id=restored.record_id, unit_ids=list(restored.unit_ids))
+                    await queue.put(restored)
+            async for task in producer():
+                if not isinstance(task, RecordTask):
+                    raise TypeError("producer must yield RecordTask instances")
+                task_data = {
+                    "record_id": task.record_id,
+                    "unit_ids": list(task.unit_ids),
+                    "payload": task.payload,
+                    "next_unit_index": task.next_unit_index,
+                }
+                if checkpoint is not None and not checkpoint.enqueue_task(task_data):
+                    await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
+                    continue
+                await emit("record_queued", record_id=task.record_id, unit_ids=list(task.unit_ids), queue_size=queue.qsize())
+                await queue.put(task)
+            await queue.put(_STOP)
+        except Exception as exc:
+            if type(exc).__name__ == "_StopRequested":
+                await emit("processing_stopped_at_safe_boundary", component="producer")
+            else:
+                await emit("record_processing_failed", component="producer", error_type=type(exc).__name__, error=str(exc))
+            raise
 
     async def consume() -> None:
         while True:
@@ -131,7 +138,11 @@ async def run_record_pipeline(
                     raise
                 await emit("record_handler_completed", record_id=task.record_id)
                 if checkpoint is not None:
-                    checkpoint.commit_record(task.record_id, task.unit_ids, result, task.next_unit_index)
+                    try:
+                        checkpoint.commit_record(task.record_id, task.unit_ids, result, task.next_unit_index)
+                    except Exception as exc:
+                        await emit("record_processing_failed", record_id=task.record_id, component="checkpoint", error_type=type(exc).__name__, error=str(exc))
+                        raise
                     await emit("record_checkpoint_committed", record_id=task.record_id, next_unit_index=task.next_unit_index)
                 completed.append(result)
                 if publish is not None:
