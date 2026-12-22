@@ -554,6 +554,7 @@ class DocumentIntelligenceManager:
             and bool((assets.get(block.asset_id or "") or {}).get("data_base64"))
         ]
         total = len(work_items)
+        work_indexes = {item[0] for item in work_items}
         completed = len(completed_ocr_ids.intersection(
             block.block_id for _, block in work_items
         ))
@@ -563,27 +564,54 @@ class DocumentIntelligenceManager:
         with TemporaryDirectory(prefix="docintel-ocr-") as temporary_directory:
             temporary_root = Path(temporary_directory)
             for index, block in enumerate(extraction.blocks):
+                if block.kind not in {"image", "visual", "composite"}:
+                    updated_blocks.append(block)
+                    continue
                 if block.block_id in completed_ocr_ids:
+                    report(
+                        "ocr_block_skipped", completed, total,
+                        f"Block {block.block_id}: OCR skipped because this block is already complete in the checkpoint.",
+                    )
                     updated_blocks.append(block)
                     continue
                 asset = assets.get(block.asset_id or "")
                 encoded = asset.get("data_base64") if asset else None
-                if index not in {item[0] for item in work_items} or not isinstance(encoded, str) or not encoded:
+                if index not in work_indexes or not isinstance(encoded, str) or not encoded:
+                    report(
+                        "ocr_block_skipped", completed, total,
+                        f"Block {block.block_id}: OCR was not attempted because no embedded image bytes were available.",
+                    )
                     updated_blocks.append(block)
                     continue
 
                 mime_type = str(asset.get("mime_type") or "image/png").lower()
                 suffix = ".jpg" if "jpeg" in mime_type or "jpg" in mime_type else ".png"
                 image_path = temporary_root / f"image-{index}{suffix}"
+                engine_name = getattr(ocr_manager.engine, "name", type(ocr_manager.engine).__name__)
+                if not report(
+                    "ocr_attempt_started", completed, total,
+                    f"Block {block.block_id}: invoking {engine_name} on the extracted image asset.",
+                ):
+                    updated_blocks.append(block)
+                    stopped = True
+                    break
                 try:
                     image_path.write_bytes(base64.b64decode(encoded, validate=True))
-                    enriched, _ocr_result = ocr_manager.recognize_block(block, image_path)
+                    enriched, ocr_result = ocr_manager.recognize_block(block, image_path)
                     updated_blocks.append(enriched)
+                    report(
+                        "ocr_attempt_completed", completed + 1, total,
+                        f"Block {block.block_id}: {ocr_result.engine} returned {len(ocr_result.observations)} text observation(s).",
+                    )
                 except (ExtractionError, OSError, ValueError) as exc:
                     warnings.append(
                         f"OCR could not process visual asset '{block.asset_id}': {exc}"
                     )
                     updated_blocks.append(block)
+                    report(
+                        "ocr_attempt_failed", completed + 1, total,
+                        f"Block {block.block_id}: {type(exc).__name__}: {exc}",
+                    )
                 completed += 1
                 completed_ocr_ids.add(block.block_id)
                 if checkpoint_path is not None:
