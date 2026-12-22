@@ -260,6 +260,17 @@ def test_unclassified_embedded_images_do_not_create_question_boundaries():
     assert finalize_question_record(units) is None
 
 
+def test_image_with_ocr_fragments_does_not_become_visual_question():
+    unit = _unit(
+        0,
+        "Olawale Kolawole\\nFollowing\\nId",
+        kind="image",
+        asset="social-screenshot",
+    )
+    assert detect_question_boundaries((unit,)) == ()
+    assert finalize_question_record((unit,)) is None
+
+
 def test_unreferenced_page_images_are_not_attached_to_question():
     question = _unit(0, "1. What is shown?")
     with_unrelated_asset = SourceUnit(
