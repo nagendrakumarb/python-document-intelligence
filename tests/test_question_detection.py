@@ -198,8 +198,8 @@ def test_question_markers_are_detected_inside_csv_and_spreadsheet_cells():
 
 def test_visual_only_question_is_preserved_for_human_review_without_ocr_text():
     units = (
-        _unit(0, kind="image", asset="puzzle-1"),
-        _unit(1, kind="image", asset="puzzle-2", page_number=2),
+        _unit(0, kind="image", asset="puzzle-1", attributes={"semantic_role": "question_visual"}),
+        _unit(1, kind="image", asset="puzzle-2", page_number=2, attributes={"semantic_role": "question_visual"}),
     )
     assembler = IncrementalRecordAssembler(
         detect_question_boundaries,
@@ -233,6 +233,39 @@ def test_explicitly_decorative_visual_is_not_emitted_as_a_question():
 
     assert detect_question_boundaries((unit,)) == ()
     assert finalize_question_record((unit,)) is None
+
+
+
+def test_unclassified_embedded_images_do_not_create_question_boundaries():
+    units = (
+        _unit(0, kind="image", asset="social-screenshot"),
+        _unit(1, "Olawale Kolawole"),
+        _unit(2, "Following"),
+        _unit(3, "Id"),
+    )
+    assert detect_question_boundaries(units) == ()
+    assert finalize_question_record(units) is None
+
+
+def test_unreferenced_page_images_are_not_attached_to_question():
+    question = _unit(0, "1. What is shown?")
+    with_unrelated_asset = SourceUnit(
+        unit_id=question.unit_id,
+        index=question.index,
+        source_kind=question.source_kind,
+        location=question.location,
+        extraction=ExtractionResult(
+            metadata=question.extraction.metadata,
+            content_type="pdf",
+            blocks=question.extraction.blocks,
+            images=({"id": "unrelated-screenshot", "data_base64": "c2NyZWVuc2hvdA=="},),
+        ),
+    )
+    next_question = _unit(1, "2. Next question.")
+    completed = detect_question_boundaries((with_unrelated_asset, next_question))
+    assert len(completed) == 1
+    assert completed[0].payload["images"] == []
+    assert completed[0].payload["visual_asset_ids"] == []
 
 
 def test_text_question_with_image_is_classified_as_combined():
