@@ -357,3 +357,39 @@ def test_progressive_bridge_publishes_visual_only_question_for_review(monkeypatc
     stages = [event.get("stage") for event in progress_events]
     assert "question_scan_completed" in stages
     assert "record_published_to_consumer" in stages
+
+def test_progressive_bridge_marks_missing_raw_page_payload_as_failure(monkeypatch, tmp_path):
+    """A page-completed event without backend data must never look like a valid capture."""
+    source_path = tmp_path / "missing-raw.pdf"
+    source_path.write_bytes(b"pdf-source")
+
+    async def fake_pipeline(source_path, checkpoint_path, handler, **kwargs):
+        kwargs["progress_callback"]({
+            "stage": "source_unit_completed",
+            "completed": 1,
+            "total": 1,
+            "detail": "legacy page completion",
+        })
+        return []
+
+    monkeypatch.setattr(
+        "docintel.incremental.run_document_question_pipeline",
+        fake_pipeline,
+        raising=False,
+    )
+    progress_path = tmp_path / "missing-raw-events.jsonl"
+    result = json.loads(
+        csnakes_adapter.extract_questions_jsonl_with_progress(
+            str(source_path),
+            str(progress_path),
+            str(tmp_path / "stop"),
+            str(tmp_path / "checkpoint.json"),
+        )
+    )
+    events = [json.loads(line) for line in progress_path.read_text(encoding="utf-8").splitlines()]
+    missing_event = next(event for event in events if event.get("stage") == "source_unit_completed")
+
+    assert result["success"] is False
+    assert "without raw_extraction" in result["error"]["message"]
+    assert missing_event["_diagnostic"]["raw_extraction_status"] == "missing"
+
