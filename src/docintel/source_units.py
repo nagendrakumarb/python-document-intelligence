@@ -387,7 +387,7 @@ async def iter_pdf_record_tasks(
                     completed_unit_id=f"pdf:{page_number}",
                     next_unit_index=zero_based_index + 1,
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - report the original checkpoint failure
                 report({
                     "stage": "page_checkpoint_failed",
                     "page": page_number,
