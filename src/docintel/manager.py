@@ -592,30 +592,42 @@ class DocumentIntelligenceManager:
                 suffix = ".jpg" if "jpeg" in mime_type or "jpg" in mime_type else ".png"
                 image_path = temporary_root / f"image-{index}{suffix}"
                 engine_name = getattr(ocr_manager.engine, "name", type(ocr_manager.engine).__name__)
-                if not report(
-                    "ocr_attempt_started", completed, total,
-                    f"Block {block.block_id}: invoking {engine_name} on the extracted image asset.",
-                ):
-                    updated_blocks.append(block)
-                    stopped = True
-                    break
                 try:
                     image_path.write_bytes(base64.b64decode(encoded, validate=True))
-                    enriched, ocr_result = ocr_manager.recognize_block(block, image_path)
-                    updated_blocks.append(enriched)
-                    report(
-                        "ocr_attempt_completed", completed + 1, total,
-                        f"Block {block.block_id}: {ocr_result.engine} returned {len(ocr_result.observations)} text observation(s).",
-                    )
-                except (ExtractionError, OSError, ValueError) as exc:
+                except (OSError, ValueError) as exc:
                     warnings.append(
-                        f"OCR could not process visual asset '{block.asset_id}': {exc}"
+                        f"OCR input could not be prepared for visual asset '{block.asset_id}': {exc}"
                     )
                     updated_blocks.append(block)
                     report(
-                        "ocr_attempt_failed", completed + 1, total,
-                        f"Block {block.block_id}: {type(exc).__name__}: {exc}",
+                        "ocr_input_preparation_failed", completed + 1, total,
+                        f"Block {block.block_id}: image bytes could not be decoded or written; "
+                        f"{type(exc).__name__}: {exc}. The OCR engine was not invoked.",
                     )
+                else:
+                    if not report(
+                        "ocr_attempt_starting", completed, total,
+                        f"Block {block.block_id}: image input is ready; preparing to invoke {engine_name}.",
+                    ):
+                        updated_blocks.append(block)
+                        stopped = True
+                        break
+                    try:
+                        enriched, ocr_result = ocr_manager.recognize_block(block, image_path)
+                        updated_blocks.append(enriched)
+                        report(
+                            "ocr_attempt_completed", completed + 1, total,
+                            f"Block {block.block_id}: {ocr_result.engine} returned {len(ocr_result.observations)} text observation(s).",
+                        )
+                    except (ExtractionError, OSError, ValueError) as exc:
+                        warnings.append(
+                            f"OCR could not process visual asset '{block.asset_id}': {exc}"
+                        )
+                        updated_blocks.append(block)
+                        report(
+                            "ocr_attempt_failed", completed + 1, total,
+                            f"Block {block.block_id}: {type(exc).__name__}: {exc}",
+                        )
                 completed += 1
                 completed_ocr_ids.add(block.block_id)
                 if checkpoint_path is not None:
