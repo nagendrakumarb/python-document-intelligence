@@ -177,3 +177,95 @@ def test_progressive_question_bridge_streams_record_events(monkeypatch, tmp_path
     assert events[3]["stage"] == "record_checkpoint_committed"
     assert events[3]["record_id"] == "question-new"
     assert events[3]["next_unit_index"] == 2
+
+
+
+def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkeypatch, tmp_path):
+    """Exercise the real bridge, PDF producer, detector, checkpoint and JSONL publisher.
+
+    Only Docling's expensive page extractor is replaced; the pipeline and bridge
+    are deliberately not mocked.
+    """
+    import fitz
+
+    from docintel.models import (
+        ContentBlock,
+        DocumentMetadata,
+        ExtractionResult,
+        SourceLocation,
+    )
+
+    source_path = tmp_path / "known-question.pdf"
+    pdf = fitz.open()
+    page = pdf.new_page()
+    page.insert_text((72, 72), "1. Which planet is known as the Red Planet?")
+    page.insert_text((72, 100), "A. Venus")
+    page.insert_text((72, 120), "B. Mars")
+    page.insert_text((72, 140), "C. Jupiter")
+    page.insert_text((72, 160), "D. Mercury")
+    page.insert_text((72, 190), "Answer: B")
+    pdf.save(source_path)
+    pdf.close()
+
+    class DeterministicPageBackend:
+        def __init__(self, options=None):
+            self.options = options
+
+        def extract_page(self, path, page_number):
+            metadata = DocumentMetadata(
+                source_path=str(source_path),
+                filename=source_path.name,
+                extension=".pdf",
+                size_bytes=source_path.stat().st_size,
+            )
+            block = ContentBlock(
+                block_id=f"page-{page_number}-text",
+                sequence=0,
+                kind="text",
+                source=SourceLocation(page_number=page_number),
+                text=(
+                    "1. Which planet is known as the Red Planet?\\n"
+                    "A. Venus\\nB. Mars\\nC. Jupiter\\nD. Mercury\\n"
+                    "Answer: B"
+                ),
+            )
+            return ExtractionResult(
+                metadata=metadata,
+                content_type="pdf",
+                blocks=(block,),
+                engine="deterministic-test-backend",
+            )
+
+    monkeypatch.setattr(
+        "docintel.incremental.DoclingBackend",
+        DeterministicPageBackend,
+    )
+
+    progress_path = tmp_path / "bridge-events.jsonl"
+    checkpoint_path = tmp_path / "bridge-checkpoint.json"
+    result = json.loads(
+        csnakes_adapter.extract_questions_jsonl_with_progress(
+            str(source_path),
+            str(progress_path),
+            str(tmp_path / "stop"),
+            str(checkpoint_path),
+        )
+    )
+
+    events = [json.loads(line) for line in progress_path.read_text(encoding="utf-8").splitlines()]
+    progress_events = [event for event in events if event.get("event") == "progress"]
+    stages = [event.get("stage") for event in progress_events]
+    records = [event["record"] for event in events if event.get("event") == "record_completed"]
+
+    assert result["success"] is True
+    assert result["completed_this_run"] == 1
+    assert "source_unit_started" in stages
+    assert "content_block_inspected" in stages
+    assert "question_scan_completed" in stages
+    assert "page_processing_outcome" in stages
+    assert "record_checkpoint_committed" in stages
+    assert len(records) == 1
+    assert records[0]["record_type"] == "question"
+    assert "Red Planet" in records[0]["text"]
+    assert records[0]["options"] == ["A. Venus", "B. Mars", "C. Jupiter", "D. Mercury"]
+    assert records[0]["answers"] == ["Answer: B"]
