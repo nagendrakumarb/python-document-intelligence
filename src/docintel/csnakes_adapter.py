@@ -106,7 +106,7 @@ def extract_questions_jsonl_with_progress(
             "python_module": str(Path(__file__).resolve()),
             "package_root": str(Path(__file__).resolve().parent.parent),
         }
-        if progress.get("stage") == "source_unit_completed":
+        if progress.get("stage") == "source_unit_completed" and progress.get("page_number") is not None:
             raw_extraction = progress.get("raw_extraction")
             if not isinstance(raw_extraction, dict):
                 diagnostic["raw_extraction_status"] = "missing"
