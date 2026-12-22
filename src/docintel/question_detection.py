@@ -196,10 +196,10 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         # record. A page may contain several unrelated embedded images; copying
         # every page image into every question creates false associations.
         referenced_asset_ids = {
-            str(metadata.get("asset_id"))
+            str(metadata.get("asset_id") or metadata.get("block_id"))
             for metadata, _ in _block_text(unit)
             if metadata.get("kind") in {"image", "visual", "composite"}
-            and metadata.get("asset_id")
+            and (metadata.get("asset_id") or metadata.get("block_id"))
         }
         for image in unit.extraction.images:
             image_id = str(image.get("id") or "")
