@@ -463,11 +463,27 @@ def test_pdf_content_units_split_page_blocks_and_keep_visual_assets(tmp_path: Pa
         def extract_page(self, path, page_number):
             return extraction
 
-    units = list(iter_pdf_content_block_units(source, backend=OnePageBackend()))
+    progress = []
+    units = list(
+        iter_pdf_content_block_units(
+            source, backend=OnePageBackend(), progress_callback=progress.append
+        )
+    )
 
     assert [unit.location["block_id"] for unit in units] == [
         "question-1", "diagram-1", "question-2"
     ]
+    inspected = [event for event in progress if event["stage"] == "content_block_inspected"]
+    completed = next(event for event in progress if event["stage"] == "source_unit_completed")
+    assert len(inspected) == 3
+    assert completed["page_number"] == 1
+    assert completed["engine"] == "fixture"
+    assert completed["block_count"] == 3
+    assert completed["block_kinds"] == {"text": 2, "image": 1}
+    assert completed["image_count"] == 1
+    assert completed["ocr_observation_count"] == 0
+    assert "does not establish that OCR was attempted or failed" in completed["detail"]
+    assert all("OCR observations=0" in event["detail"] for event in inspected)
     assert [unit.location["page_number"] for unit in units] == [1, 1, 1]
     assert units[1].extraction.images == (
         {"id": "diagram-1", "data_base64": "aW1hZ2U="},
