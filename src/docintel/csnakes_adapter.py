@@ -102,10 +102,9 @@ def extract_questions_jsonl_with_progress(
 
     def write_event(event: dict[str, Any]) -> None:
         line = json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n"
-        with write_lock:
-            with progress_file.open("a", encoding="utf-8", newline="\n") as stream:
-                stream.write(line)
-                stream.flush()
+        with write_lock, progress_file.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(line)
+            stream.flush()
 
     from docintel import source_units
 
