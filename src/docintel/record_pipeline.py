@@ -64,6 +64,7 @@ async def run_record_pipeline(
     checkpoint: RecordCheckpoint | None = None,
     publish: RecordPublisher | None = None,
     queue_capacity: int = 2,
+    event_callback: Callable[[dict[str, Any]], Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Run one producer and one handler with bounded in-memory buffering.
 
@@ -81,11 +82,43 @@ async def run_record_pipeline(
     )
     completed: list[dict[str, Any]] = []
 
+    async def emit(event: str, **details: Any) -> None:
+        if event_callback is None:
+            return
+        try:
+            await _invoke(event_callback, {"stage": event, **details})
+        except Exception:
+            # Diagnostic reporting must never break document processing.
+            return
+
     async def produce() -> None:
         if checkpoint is not None:
             for item in checkpoint.pending_tasks:
-                await queue.put(
-                    RecordTask(
+                restored = RecordTask(
+                    record_id=item["record_id"],
+                    unit_ids=tuple(item["unit_ids"]),
+                    payload=dict(item["payload"]),
+                    next_unit_index=int(item["next_unit_index"]),
+                )
+                await emit("record_restored_from_checkpoint", record_id=restored.record_id, unit_ids=list(restored.unit_ids))
+                await queue.put(restored)
+        async for task in producer():
+            if not isinstance(task, RecordTask):
+                raise TypeError("producer must yield RecordTask instances")
+            task_data = {
+                "record_id": task.record_id,
+                "unit_ids": list(task.unit_ids),
+                "payload": task.payload,
+                "next_unit_index": task.next_unit_index,
+            }
+            if checkpoint is not None:
+                queued = checkpoint.enqueue_task(task_data)
+                if not queued:
+                    await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
+                    continue
+            await emit("record_queued", record_id=task.record_id, unit_ids=list(task.unit_ids), queue_size=queue.qsize())
+            await queue.put(task)
+        await queue.put(_STOP)
                         record_id=item["record_id"],
                         unit_ids=tuple(item["unit_ids"]),
                         payload=dict(item["payload"]),
@@ -114,9 +147,15 @@ async def run_record_pipeline(
                 if task is _STOP:
                     return
                 assert isinstance(task, RecordTask)
-                result = await _invoke(handler, task)
-                if not isinstance(result, dict):
-                    raise TypeError("handler must return a dictionary payload")
+                await emit("record_handler_started", record_id=task.record_id, unit_ids=list(task.unit_ids))
+                try:
+                    result = await _invoke(handler, task)
+                    if not isinstance(result, dict):
+                        raise TypeError("handler must return a dictionary payload")
+                except Exception as exc:
+                    await emit("record_processing_failed", record_id=task.record_id, component="handler", error_type=type(exc).__name__, error=str(exc))
+                    raise
+                await emit("record_handler_completed", record_id=task.record_id)
                 if checkpoint is not None:
                     checkpoint.commit_record(
                         task.record_id,
@@ -124,9 +163,15 @@ async def run_record_pipeline(
                         result,
                         task.next_unit_index,
                     )
+                    await emit("record_checkpoint_committed", record_id=task.record_id, next_unit_index=task.next_unit_index)
                 completed.append(result)
                 if publish is not None:
-                    await _invoke(publish, result)
+                    try:
+                        await _invoke(publish, result)
+                    except Exception as exc:
+                        await emit("record_processing_failed", record_id=task.record_id, component="publisher", error_type=type(exc).__name__, error=str(exc))
+                        raise
+                    await emit("record_published_to_consumer", record_id=task.record_id)
             finally:
                 queue.task_done()
 
