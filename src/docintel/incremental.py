@@ -99,6 +99,7 @@ async def run_document_record_pipeline(
         checkpoint=checkpoint,
         publish=publish,
         queue_capacity=queue_capacity,
+        event_callback=progress_callback,
     )
 
 
@@ -141,6 +142,7 @@ async def run_pdf_record_pipeline(
         checkpoint=checkpoint,
         publish=publish,
         queue_capacity=queue_capacity,
+        event_callback=progress_callback,
     )
 
 
