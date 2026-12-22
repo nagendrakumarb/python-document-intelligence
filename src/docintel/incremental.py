@@ -67,7 +67,8 @@ async def run_document_record_pipeline(
         )
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
     assembler = IncrementalRecordAssembler.from_pending_state(
-        boundary_detector, checkpoint.pending_record, finalizer=finalizer
+        boundary_detector, checkpoint.pending_record, finalizer=finalizer,
+        event_callback=progress_callback,
     )
     iterator = iter_document_source_units(
         source_path,
@@ -118,7 +119,8 @@ async def run_pdf_record_pipeline(
     """Progressively extract PDF pages and process complete records."""
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
     assembler = IncrementalRecordAssembler.from_pending_state(
-        boundary_detector, checkpoint.pending_record, finalizer=finalizer
+        boundary_detector, checkpoint.pending_record, finalizer=finalizer,
+        event_callback=progress_callback,
     )
 
     async def producer():
