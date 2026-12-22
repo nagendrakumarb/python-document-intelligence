@@ -173,7 +173,7 @@ def iter_pdf_content_block_units(
                     "detail": (
                         f"Page {page_unit.location['page_number']}: backend supplied no normalized "
                         "content blocks. Retaining the complete page extraction as a fallback unit; "
-                        "question detection will use only the text/metadata present in that payload."
+                        "downstream record policies will use only the text/metadata present in that payload."
                     ),
                 })
             yield SourceUnit(
@@ -218,156 +218,69 @@ def iter_pdf_content_block_units(
                 if table.get("id") in related_ids
             )
 
-            # A single Docling text/ OCR block can contain several numbered
-            # questions. Split only at clear line-start markers, retaining the
-            # original block metadata and any visual/image relationship.
+            # Source normalization preserves each backend block intact.
+            # Domain-specific record policies may interpret boundaries later;
+            # this layer never splits content based on a particular record type.
             source_text = block.text or "\n".join(
                 observation.text for observation in block.text_observations
             )
-            if block.text is not None:
-                fragments = _split_numbered_question_text(source_text)
-                fragment_observations = [block.text_observations] * len(fragments)
-            elif block.text_observations:
-                # OCR text often arrives as observations attached to an image.
-                # Split those observations without detaching their engine,
-                # confidence, or visual-block relationship.
-                split_observations = [
-                    (observation, fragment)
-                    for observation in block.text_observations
-                    for fragment in _split_numbered_question_text(observation.text)
-                ]
-                fragments = tuple(fragment for _, fragment in split_observations)
-                fragment_observations = [
-                    (replace(observation, text=fragment),)
-                    for observation, fragment in split_observations
-                ]
-            else:
-                fragments = (source_text,)
-                fragment_observations = [block.text_observations]
-            for fragment_index, fragment in enumerate(fragments):
-                fragment_block = replace(
-                    block,
-                    block_id=(
-                        block.block_id
-                        if len(fragments) == 1
-                        else f"{block.block_id}:question:{fragment_index}"
+            text_segments = (
+                (ExtractedText(
+                    text=source_text,
+                    page_number=page_unit.location["page_number"],
+                    source_region=block.source.source_region,
+                ),)
+                if source_text
+                else ()
+            )
+            block_extraction = ExtractionResult(
+                metadata=extraction.metadata,
+                content_type=extraction.content_type,
+                text=text_segments,
+                tables=selected_tables,
+                images=selected_images,
+                warnings=extraction.warnings,
+                engine=extraction.engine,
+                blocks=selected_blocks,
+            )
+            if progress_callback is not None:
+                observations = block.text_observations
+                engines = sorted({str(item.engine) for item in observations if item.engine})
+                scores = [item.confidence for item in observations if item.confidence is not None]
+                confidence_text = (
+                    f"mean OCR confidence={sum(scores) / len(scores):.3f}"
+                    if scores else "OCR confidence not supplied"
+                )
+                text_preview = " ".join(source_text.split())[:140]
+                if len(" ".join(source_text.split())) > 140:
+                    text_preview += "…"
+                preview_detail = f" text preview={text_preview!r}." if text_preview else ""
+                progress_callback({
+                    "stage": "content_block_inspected",
+                    "completed": page_unit.location["page_number"],
+                    "detail": (
+                        f"Page {page_unit.location['page_number']}: block {block_index + 1}/"
+                        f"{len(extraction.blocks)} id={block.block_id!r} ({block.kind}); "
+                        f"text characters={len(source_text)}, linked images={len(selected_images)}, "
+                        f"OCR observations={len(observations)}, "
+                        f"OCR engines={','.join(engines) or 'none'}, {confidence_text}."
+                        f"{preview_detail}"
                     ),
-                    text=fragment if block.text is not None else None,
-                    text_observations=fragment_observations[fragment_index],
-                    source=replace(
-                        block.source,
-                        source_region=(
-                            f"{block.source.source_region}:question:{fragment_index}"
-                            if len(fragments) > 1 and block.source.source_region
-                            else block.source.source_region
-                        ),
-                    ),
-                    attributes={
-                        **(block.attributes or {}),
-                        **({"source_block_id": block.block_id} if len(fragments) > 1 else {}),
-                    },
-                )
-                fragment_blocks = tuple(
-                    fragment_block if candidate.block_id == block.block_id else candidate
-                    for candidate in selected_blocks
-                )
-                text_segments = (
-                    (ExtractedText(
-                        text=fragment,
-                        page_number=page_unit.location["page_number"],
-                        source_region=fragment_block.source.source_region,
-                    ),)
-                    if fragment
-                    else ()
-                )
-                block_extraction = ExtractionResult(
-                    metadata=extraction.metadata,
-                    content_type=extraction.content_type,
-                    text=text_segments,
-                    tables=selected_tables,
-                    images=selected_images,
-                    warnings=extraction.warnings,
-                    engine=extraction.engine,
-                    blocks=fragment_blocks,
-                )
-                if progress_callback is not None:
-                    observations = fragment_block.text_observations
-                    engines = sorted({str(item.engine) for item in observations if item.engine})
-                    scores = [item.confidence for item in observations if item.confidence is not None]
-                    confidence_text = (
-                        f"mean OCR confidence={sum(scores) / len(scores):.3f}"
-                        if scores else "OCR confidence not supplied"
-                    )
-                    text_preview = " ".join(fragment.split())[:140]
-                    if len(" ".join(fragment.split())) > 140:
-                        text_preview += "…"
-                    observation_previews = [
-                        " ".join(item.text.split())[:80]
-                        for item in observations[:2]
-                        if item.text.strip()
-                    ]
-                    preview_detail = (
-                        f" text preview={text_preview!r}." if text_preview else ""
-                    )
-                    if observation_previews:
-                        preview_detail += f" OCR text preview={observation_previews!r}."
-                    progress_callback({
-                        "stage": "content_block_inspected",
-                        "completed": page_unit.location["page_number"],
-                        "detail": (
-                            f"Page {page_unit.location['page_number']}: block {block_index + 1}/"
-                            f"{len(extraction.blocks)} id={block.block_id!r} ({block.kind}); "
-                            f"text characters={len(fragment)}, linked images={len(selected_images)}, "
-                            f"OCR observations={len(observations)}, "
-                            f"OCR engines={','.join(engines) or 'none'}, {confidence_text}."
-                            f"{preview_detail}"
-                        ),
-                    })
-                yield SourceUnit(
-                    unit_id=(
-                        f"{page_unit.unit_id}:block:{block_index}"
-                        + (f":part:{fragment_index}" if len(fragments) > 1 else "")
-                    ),
-                    index=(page_unit.index * 1_000_000) + (block_index * 1_000) + fragment_index,
-                    source_kind="pdf_content_block",
-                    location={
-                        "page_number": page_unit.location["page_number"],
-                        "block_index": block_index,
-                        "fragment_index": fragment_index,
-                        "block_id": block.block_id,
-                        "kind": block.kind,
-                        "bounding_box": block.source.bounding_box,
-                    },
-                    extraction=block_extraction,
-                )
-
-
-
-_QUESTION_MARKER_LINE = re.compile(
-    r"^\s*(?:(?:question|q)\s*\d{1,4}(?:\s*[.)/:\-]\s*|\s+|$)|\d{1,4}\s*[.)/:\-]\s*)",
-    re.IGNORECASE,
-)
-
-
-def _split_numbered_question_text(text: str) -> tuple[str, ...]:
-    """Split a block at multiple unambiguous numbered question starts."""
-    lines = text.splitlines(keepends=True)
-    starts = [
-        index for index, line in enumerate(lines)
-        if _QUESTION_MARKER_LINE.match(line)
-    ]
-    if len(starts) < 2:
-        return (text,)
-    fragments: list[str] = []
-    prefix = "".join(lines[:starts[0]])
-    for index, start in enumerate(starts):
-        end = starts[index + 1] if index + 1 < len(starts) else len(lines)
-        fragment = "".join(lines[start:end])
-        if index == 0 and prefix.strip():
-            fragment = prefix + fragment
-        fragments.append(fragment)
-    return tuple(fragments)
-
+                })
+            yield SourceUnit(
+                unit_id=f"{page_unit.unit_id}:block:{block_index}",
+                index=(page_unit.index * 1_000_000) + (block_index * 1_000),
+                source_kind="pdf_content_block",
+                location={
+                    "page_number": page_unit.location["page_number"],
+                    "block_index": block_index,
+                    "fragment_index": 0,
+                    "block_id": block.block_id,
+                    "kind": block.kind,
+                    "bounding_box": block.source.bounding_box,
+                },
+                extraction=block_extraction,
+            )
 
 def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
     """Read one item from a blocking iterator without leaking StopIteration."""
