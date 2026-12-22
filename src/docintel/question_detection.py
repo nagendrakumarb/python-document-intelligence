@@ -138,17 +138,26 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
             marker = _marker_in_text(str(value or ""))
             if marker is not None:
                 return marker
-    # Explicit decorative roles are excluded. Unknown visuals remain reviewable:
-    # without a semantic vision model, pixels alone must not be treated as proof.
-    decorative_ids = {
-        str(metadata.get("asset_id") or metadata.get("block_id"))
-        for metadata, _ in _block_text(unit)
-        if _is_decorative_visual(metadata)
-    }
+    # An embedded image is not automatically a question. PDFs commonly
+    # contain screenshots, profile pictures, logos, advertisements and other
+    # unrelated artwork. A visual-only question is eligible only when the
+    # adapter/classifier explicitly assigns it a question role. Unknown
+    # visuals remain attached to source context for review, but cannot create
+    # a question boundary by themselves.
     for metadata, _ in _block_text(unit):
         if metadata.get("kind") not in {"image", "visual", "composite"}:
             continue
         if _is_decorative_visual(metadata):
+            continue
+        attributes = metadata.get("attributes")
+        values = attributes if isinstance(attributes, dict) else {}
+        role = next((
+            values.get(key) for key in
+            ("role", "semantic_role", "content_role", "classification", "artifact_role")
+            if isinstance(values.get(key), str)
+        ), "")
+        normalized_role = str(role).strip().casefold().replace("-", "_").replace(" ", "_")
+        if normalized_role not in {"question", "question_visual", "visual_question", "puzzle_question"}:
             continue
         asset_id = metadata.get("asset_id") or metadata.get("block_id")
         if any(
@@ -157,17 +166,6 @@ def _question_start(unit: SourceUnit) -> tuple[str, str] | None:
             for image in unit.extraction.images
         ):
             page = metadata.get("source", {}).get("page_number") or unit.location.get("page_number") or 1
-            return str(page), ""
-
-    # Some PDF backends expose image bytes without normalized image blocks.
-    # Retain those assets as visual candidates too; absence of OCR text is not
-    # evidence that the source page contains no question.
-    for image in unit.extraction.images:
-        image_id = str(image.get("id") or "")
-        if image_id in decorative_ids or _is_decorative_visual(image):
-            continue
-        if image.get("data_base64"):
-            page = image.get("source_page") or unit.location.get("page_number") or 1
             return str(page), ""
 
     return None
@@ -194,9 +192,18 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
                 text_parts.append(text)
             if metadata["kind"] in {"image", "visual", "composite"}:
                 visual_ids.append(metadata["asset_id"] or metadata["block_id"])
+        # Attach only assets explicitly referenced by visual blocks in this
+        # record. A page may contain several unrelated embedded images; copying
+        # every page image into every question creates false associations.
+        referenced_asset_ids = {
+            str(metadata.get("asset_id"))
+            for metadata, _ in _block_text(unit)
+            if metadata.get("kind") in {"image", "visual", "composite"}
+            and metadata.get("asset_id")
+        }
         for image in unit.extraction.images:
             image_id = str(image.get("id") or "")
-            if image_id and image_id not in seen_images:
+            if image_id and image_id in referenced_asset_ids and image_id not in seen_images:
                 seen_images.add(image_id)
                 images.append({
                     **image,
