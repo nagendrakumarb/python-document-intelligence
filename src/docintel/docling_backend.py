@@ -180,6 +180,23 @@ class DoclingBackend:
         }
         if page_range is not None:
             convert_options["page_range"] = page_range
+        if progress_callback is not None and path.suffix.lower() == ".pdf":
+            ocr_state = (
+                "disabled" if self.options.do_ocr is False
+                else "enabled" if self.options.do_ocr is True
+                else "unspecified; Docling defaults apply"
+            )
+            engine_name = self.options.ocr_engine or "Docling default engine selection"
+            progress_callback({
+                "stage": "ocr_configuration",
+                "detail": (
+                    f"PDF OCR configuration: {ocr_state}; engine={engine_name}; "
+                    f"languages={', '.join(self.options.languages)}. "
+                    "This confirms configuration only: Docling's progress interface does not "
+                    "expose per-page OCR invocation or no-text outcomes."
+                ),
+            })
+
         conversion = self._get_converter().convert(str(path), **convert_options)
         document = conversion.document
         if document is None:
