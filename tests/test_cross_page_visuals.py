@@ -1,5 +1,6 @@
 """Regression tests for cross-page visual fragment association."""
 import base64
+from dataclasses import replace
 from io import BytesIO
 
 import pytest
@@ -160,12 +161,8 @@ def test_rotated_page_fragments_use_feature_geometry_after_edge_check():
     first_image = source.crop((0, 0, 640, 560)).rotate(90, expand=True)
     second_image = source.crop((0, 340, 640, 900)).rotate(90, expand=True)
     first, second = _fragments(first_image, second_image)
-    first = VisualFragment(
-        **{**first.__dict__, "page_rotation": 90}
-    )
-    second = VisualFragment(
-        **{**second.__dict__, "page_rotation": 90}
-    )
+    first = replace(first, page_rotation=90)
+    second = replace(second, page_rotation=90)
 
     result = associate_visual_fragments(first, second)
 
