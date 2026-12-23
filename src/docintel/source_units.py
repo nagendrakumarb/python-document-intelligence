@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import csv
+import hashlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from docintel.docling_backend import DoclingBackend
+from docintel.cross_page_visuals import VisualFragment, associate_visual_fragments
 from docintel.models import (
     ContentBlock,
     ExtractedText,
@@ -74,6 +76,16 @@ def iter_pdf_page_units(
         raise ValueError("start_page is beyond the end of the PDF.")
 
     extractor = backend or DoclingBackend()
+    import fitz
+    with fitz.open(path) as pdf_document:
+        page_dimensions = {
+            page_number: (
+                float(pdf_document[page_number - 1].rect.width),
+                float(pdf_document[page_number - 1].rect.height),
+                int(pdf_document[page_number - 1].rotation),
+            )
+            for page_number in range(start_page, total_pages + 1)
+        }
     for page_number in range(start_page, total_pages + 1):
         unit_id = f"pdf:{page_number}"
         if unit_id in completed_unit_ids:
@@ -136,9 +148,268 @@ def iter_pdf_page_units(
             unit_id=unit_id,
             index=page_number - 1,
             source_kind="pdf_page",
-            location={"page_number": page_number},
+            location={
+                "page_number": page_number,
+                "page_width": page_dimensions[page_number][0],
+                "page_height": page_dimensions[page_number][1],
+                "page_rotation": page_dimensions[page_number][2],
+            },
             extraction=extraction,
         )
+
+
+
+def _pdf_page_content_units(
+    page_unit: SourceUnit,
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> list[SourceUnit]:
+    """Normalize one extracted page into original, provenance-preserving units."""
+    extraction = page_unit.extraction
+    if not extraction.blocks:
+        if progress_callback is not None:
+            progress_callback({
+                "stage": "page_fallback_unit",
+                "completed": page_unit.location["page_number"],
+                "detail": (
+                    f"Page {page_unit.location['page_number']}: backend supplied no normalized "
+                    "content blocks. Retaining the complete page extraction as a fallback unit."
+                ),
+            })
+        return [SourceUnit(
+            unit_id=page_unit.unit_id,
+            index=page_unit.index * 1_000_000,
+            source_kind=page_unit.source_kind,
+            location=page_unit.location,
+            extraction=extraction,
+        )]
+
+    units: list[SourceUnit] = []
+    for block_index, block in enumerate(extraction.blocks):
+        related_ids = {
+            block.block_id, block.asset_id, *block.related_block_ids,
+            *block.child_block_ids, *block.caption_block_ids,
+            *block.reference_block_ids, *block.footnote_block_ids,
+        }
+        related_ids.discard(None)
+        selected_blocks = tuple(
+            candidate for candidate in extraction.blocks
+            if candidate.block_id in related_ids
+            or candidate.parent_block_id == block.block_id
+        )
+        if block not in selected_blocks:
+            selected_blocks = (block, *selected_blocks)
+        asset_ids = {
+            candidate.asset_id or candidate.block_id
+            for candidate in selected_blocks
+            if candidate.kind in {"image", "visual", "composite"}
+        }
+        selected_images = tuple(
+            image for image in extraction.images if image.get("id") in asset_ids
+        )
+        selected_tables = tuple(
+            table for table in extraction.tables if table.get("id") in related_ids
+        )
+        source_text = block.text or "\\n".join(
+            observation.text for observation in block.text_observations
+        )
+        text_segments = (
+            (ExtractedText(
+                text=source_text,
+                page_number=page_unit.location["page_number"],
+                source_region=block.source.source_region,
+            ),)
+            if source_text else ()
+        )
+        block_extraction = ExtractionResult(
+            metadata=extraction.metadata,
+            content_type=extraction.content_type,
+            text=text_segments,
+            tables=selected_tables,
+            images=selected_images,
+            warnings=extraction.warnings,
+            engine=extraction.engine,
+            blocks=selected_blocks,
+        )
+        if progress_callback is not None:
+            observations = block.text_observations
+            engines = sorted({str(item.engine) for item in observations if item.engine})
+            scores = [item.confidence for item in observations if item.confidence is not None]
+            confidence_text = (
+                f"mean OCR confidence={sum(scores) / len(scores):.3f}"
+                if scores else "OCR confidence not supplied"
+            )
+            compact_text = " ".join(source_text.split())
+            preview = compact_text[:140] + ("…" if len(compact_text) > 140 else "")
+            progress_callback({
+                "stage": "content_block_inspected",
+                "completed": page_unit.location["page_number"],
+                "detail": (
+                    f"Page {page_unit.location['page_number']}: block {block_index + 1}/"
+                    f"{len(extraction.blocks)} id={block.block_id!r} ({block.kind}); "
+                    f"text characters={len(source_text)}, linked images={len(selected_images)}, "
+                    f"OCR observations={len(observations)}, "
+                    f"OCR engines={','.join(engines) or 'none'}, {confidence_text}."
+                    + (f" text preview={preview!r}." if preview else "")
+                ),
+            })
+        units.append(SourceUnit(
+            unit_id=f"{page_unit.unit_id}:block:{block_index}",
+            index=(page_unit.index * 1_000_000) + (block_index * 1_000),
+            source_kind="pdf_content_block",
+            location={
+                **page_unit.location,
+                "block_index": block_index,
+                "fragment_index": 0,
+                "block_id": block.block_id,
+                "kind": block.kind,
+                "bounding_box": block.source.bounding_box,
+                "coordinate_origin": block.source.coordinate_origin,
+            },
+            extraction=block_extraction,
+        ))
+    return units
+
+
+def _cross_page_visual_units(
+    first_page: SourceUnit,
+    second_page: SourceUnit,
+    first_units: list[SourceUnit],
+    second_units: list[SourceUnit],
+    progress_callback: Callable[[dict[str, Any]], Any] | None = None,
+) -> list[SourceUnit]:
+    """Create logical visual associations while retaining both original pages."""
+    first_visuals: list[tuple[SourceUnit, dict[str, Any]]] = []
+    second_visuals: list[tuple[SourceUnit, dict[str, Any]]] = []
+    for units, target in ((first_units, first_visuals), (second_units, second_visuals)):
+        for unit in units:
+            for block in unit.extraction.blocks:
+                if block.kind not in {"image", "visual"}:
+                    continue
+                asset_id = block.asset_id or block.block_id
+                asset = next(
+                    (item for item in unit.extraction.images if item.get("id") == asset_id),
+                    None,
+                )
+                if asset and asset.get("data_base64"):
+                    target.append((unit, asset))
+    associations: list[SourceUnit] = []
+    first_number = int(first_page.location["page_number"])
+    second_number = int(second_page.location["page_number"])
+    for first_unit, first_asset in first_visuals:
+        first_block = first_unit.extraction.blocks[0]
+        for second_unit, second_asset in second_visuals:
+            second_block = second_unit.extraction.blocks[0]
+            first_box = first_unit.location.get("bounding_box")
+            second_box = second_unit.location.get("bounding_box")
+            # Reject clearly incompatible horizontal placements before expensive
+            # feature matching. Missing geometry is retained as a review candidate.
+            if first_box and second_box:
+                first_width = max(0.0, float(first_box[2]) - float(first_box[0]))
+                second_width = max(0.0, float(second_box[2]) - float(second_box[0]))
+                page_width_a = float(first_page.location.get("page_width") or 0)
+                page_width_b = float(second_page.location.get("page_width") or 0)
+                if page_width_a and page_width_b:
+                    center_a = ((first_box[0] + first_box[2]) / 2) / page_width_a
+                    center_b = ((second_box[0] + second_box[2]) / 2) / page_width_b
+                    if abs(center_a - center_b) > 0.12:
+                        continue
+                    if first_width and second_width and abs(
+                        first_width / page_width_a - second_width / page_width_b
+                    ) > 0.18:
+                        continue
+            fragment_a = VisualFragment(
+                fragment_id=f"p{first_number}:{first_block.block_id}",
+                page_number=first_number,
+                data_base64=first_asset["data_base64"],
+                bounding_box=first_box,
+                page_width=first_page.location.get("page_width"),
+                page_height=first_page.location.get("page_height"),
+                coordinate_origin=first_unit.location.get("coordinate_origin"),
+            )
+            fragment_b = VisualFragment(
+                fragment_id=f"p{second_number}:{second_block.block_id}",
+                page_number=second_number,
+                data_base64=second_asset["data_base64"],
+                bounding_box=second_box,
+                page_width=second_page.location.get("page_width"),
+                page_height=second_page.location.get("page_height"),
+                coordinate_origin=second_unit.location.get("coordinate_origin"),
+            )
+            result = associate_visual_fragments(fragment_a, fragment_b)
+            if result.status not in {"reconstructed", "review_required"}:
+                continue
+            fragment_ids = result.fragment_ids
+            block_id = "cross-page-visual:" + hashlib.sha256(
+                "|".join(fragment_ids).encode("utf-8")
+            ).hexdigest()[:20]
+            reconstructed = result.status == "reconstructed" and result.composite_base64
+            asset_id = f"{block_id}:asset" if reconstructed else None
+            attrs = {
+                "association_status": result.status,
+                "confidence": result.confidence,
+                "requires_human_review": result.requires_human_review,
+                "fragment_ids": list(fragment_ids),
+                "source_pages": [first_number, second_number],
+                "reason": result.reason,
+                "evidence": result.evidence or {},
+                "page_rotations": [
+                    first_page.location.get("page_rotation", 0),
+                    second_page.location.get("page_rotation", 0),
+                ],
+                "original_fragments_preserved": True,
+            }
+            composite_block = ContentBlock(
+                block_id=block_id,
+                sequence=0,
+                kind="composite" if reconstructed else "visual",
+                source=SourceLocation(
+                    page_number=first_number,
+                    source_region="cross_page_visual_association",
+                    coordinate_space="page",
+                ),
+                asset_id=asset_id,
+                related_block_ids=tuple(
+                    fragment_id.split(":", 1)[1] for fragment_id in fragment_ids
+                ),
+                attributes=attrs,
+            )
+            images = ({
+                "id": asset_id,
+                "mime_type": result.media_type,
+                "data_base64": result.composite_base64,
+            },) if reconstructed else ()
+            metadata = first_unit.extraction.metadata
+            associations.append(SourceUnit(
+                unit_id=block_id,
+                index=(first_number - 1) * 1_000_000 + 999_999,
+                source_kind="cross_page_visual_composite" if reconstructed
+                else "cross_page_visual_review",
+                location={
+                    "page_number": first_number,
+                    "source_pages": [first_number, second_number],
+                    "fragment_ids": list(fragment_ids),
+                    "association_status": result.status,
+                },
+                extraction=ExtractionResult(
+                    metadata=metadata,
+                    content_type="cross_page_visual",
+                    images=images,
+                    blocks=(composite_block,),
+                    engine="cross_page_visual_association",
+                    warnings=() if reconstructed else (result.reason,),
+                ),
+            ))
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "cross_page_visual_reconstructed" if reconstructed
+                    else "cross_page_visual_review_required",
+                    "completed": second_number,
+                    "source_pages": [first_number, second_number],
+                    "fragment_ids": list(fragment_ids),
+                    "confidence": result.confidence,
+                    "detail": result.reason,
+                })
+    return associations
 
 
 def iter_pdf_content_block_units(
@@ -148,138 +419,31 @@ def iter_pdf_content_block_units(
     start_page: int = 1,
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
 ) -> Iterator[SourceUnit]:
-    """Yield ordered PDF content blocks as bounded units within each page.
+    """Stream PDF blocks with one-page look-ahead for cross-page visuals.
 
-    Text, tables and visual blocks are dispatched separately while image assets
-    referenced by a block remain attached to that block's unit. Page and block
-    provenance are retained, allowing a boundary detector to identify several
-    records on one page or carry an unfinished record into the next page.
-    Pages without normalized blocks fall back to a single page unit so content
-    is never silently discarded.
+    Original page/block units are never replaced. A geometrically supported
+    composite is emitted as an additional logical visual unit; uncertain
+    candidates are emitted as review units. Only one adjacent page is buffered.
     """
-    for page_unit in iter_pdf_page_units(
-        source_path,
-        backend=backend,
-        start_page=start_page,
+    pages = iter_pdf_page_units(
+        source_path, backend=backend, start_page=start_page,
         progress_callback=progress_callback,
-    ):
-        extraction = page_unit.extraction
-        if not extraction.blocks:
-            if progress_callback is not None:
-                progress_callback({
-                    "stage": "page_fallback_unit",
-                    "completed": page_unit.location["page_number"],
-                    "detail": (
-                        f"Page {page_unit.location['page_number']}: backend supplied no normalized "
-                        "content blocks. Retaining the complete page extraction as a fallback unit; "
-                        "downstream record policies will use only the text/metadata present in that payload."
-                    ),
-                })
-            yield SourceUnit(
-                unit_id=page_unit.unit_id,
-                index=page_unit.index * 1_000_000,
-                source_kind=page_unit.source_kind,
-                location=page_unit.location,
-                extraction=extraction,
-            )
-            continue
+    )
+    previous = _next_or_end(pages)
+    if previous is None:
+        return
+    current = _next_or_end(pages)
+    while current is not None:
+        previous_units = _pdf_page_content_units(previous, progress_callback)
+        current_units = _pdf_page_content_units(current, progress_callback)
+        yield from previous_units
+        yield from _cross_page_visual_units(
+            previous, current, previous_units, current_units, progress_callback
+        )
+        previous = current
+        current = _next_or_end(pages)
+    yield from _pdf_page_content_units(previous, progress_callback)
 
-        for block_index, block in enumerate(extraction.blocks):
-            related_ids = {
-                block.block_id,
-                block.asset_id,
-                *block.related_block_ids,
-                *block.child_block_ids,
-                *block.caption_block_ids,
-                *block.reference_block_ids,
-                *block.footnote_block_ids,
-            }
-            related_ids.discard(None)
-            selected_blocks = tuple(
-                candidate
-                for candidate in extraction.blocks
-                if candidate.block_id in related_ids
-                or candidate.parent_block_id == block.block_id
-            )
-            if block not in selected_blocks:
-                selected_blocks = (block, *selected_blocks)
-            asset_ids = {
-                candidate.asset_id or candidate.block_id
-                for candidate in selected_blocks
-                if candidate.kind in {"image", "visual"}
-            }
-            selected_images = tuple(
-                image for image in extraction.images
-                if image.get("id") in asset_ids
-            )
-            selected_tables = tuple(
-                table for table in extraction.tables
-                if table.get("id") in related_ids
-            )
-
-            # Source normalization preserves each backend block intact.
-            # Domain-specific record policies may interpret boundaries later;
-            # this layer never splits content based on a particular record type.
-            source_text = block.text or "\n".join(
-                observation.text for observation in block.text_observations
-            )
-            text_segments = (
-                (ExtractedText(
-                    text=source_text,
-                    page_number=page_unit.location["page_number"],
-                    source_region=block.source.source_region,
-                ),)
-                if source_text
-                else ()
-            )
-            block_extraction = ExtractionResult(
-                metadata=extraction.metadata,
-                content_type=extraction.content_type,
-                text=text_segments,
-                tables=selected_tables,
-                images=selected_images,
-                warnings=extraction.warnings,
-                engine=extraction.engine,
-                blocks=selected_blocks,
-            )
-            if progress_callback is not None:
-                observations = block.text_observations
-                engines = sorted({str(item.engine) for item in observations if item.engine})
-                scores = [item.confidence for item in observations if item.confidence is not None]
-                confidence_text = (
-                    f"mean OCR confidence={sum(scores) / len(scores):.3f}"
-                    if scores else "OCR confidence not supplied"
-                )
-                text_preview = " ".join(source_text.split())[:140]
-                if len(" ".join(source_text.split())) > 140:
-                    text_preview += "…"
-                preview_detail = f" text preview={text_preview!r}." if text_preview else ""
-                progress_callback({
-                    "stage": "content_block_inspected",
-                    "completed": page_unit.location["page_number"],
-                    "detail": (
-                        f"Page {page_unit.location['page_number']}: block {block_index + 1}/"
-                        f"{len(extraction.blocks)} id={block.block_id!r} ({block.kind}); "
-                        f"text characters={len(source_text)}, linked images={len(selected_images)}, "
-                        f"OCR observations={len(observations)}, "
-                        f"OCR engines={','.join(engines) or 'none'}, {confidence_text}."
-                        f"{preview_detail}"
-                    ),
-                })
-            yield SourceUnit(
-                unit_id=f"{page_unit.unit_id}:block:{block_index}",
-                index=(page_unit.index * 1_000_000) + (block_index * 1_000),
-                source_kind="pdf_content_block",
-                location={
-                    "page_number": page_unit.location["page_number"],
-                    "block_index": block_index,
-                    "fragment_index": 0,
-                    "block_id": block.block_id,
-                    "kind": block.kind,
-                    "bounding_box": block.source.bounding_box,
-                },
-                extraction=block_extraction,
-            )
 
 def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
     """Read one item from a blocking iterator without leaking StopIteration."""
