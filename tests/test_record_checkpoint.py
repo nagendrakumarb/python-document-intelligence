@@ -171,3 +171,35 @@ def test_orphan_record_file_is_adopted_after_interrupted_manifest_commit(tmp_pat
     restored = RecordCheckpointStore(checkpoint, source)
     assert restored.completed_record_count == 1
     assert list(restored.iter_records()) == [record]
+
+
+
+def test_duplicate_manifest_references_are_normalized_before_restore(tmp_path) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("document", encoding="utf-8")
+    checkpoint = tmp_path / "records.json"
+    store = RecordCheckpointStore(checkpoint, source)
+    store.commit_record("record-1", ["unit-0"], {"text": "Question"}, 1)
+
+    task = {
+        "record_id": "pending-2",
+        "unit_ids": ["unit-1"],
+        "payload": {"text": "Pending question"},
+        "next_unit_index": 2,
+    }
+    state = json.loads(checkpoint.read_text(encoding="utf-8"))
+    state["completed_units"] = ["unit-0", "unit-0"]
+    state["records"] = ["record-1", "record-1"]
+    state["pending_tasks"] = [task, task]
+    checkpoint.write_text(json.dumps(state), encoding="utf-8")
+
+    restored = RecordCheckpointStore(checkpoint, source)
+
+    assert restored.completed_record_count == 1
+    assert len(restored.records) == 1
+    assert restored.completed_units == frozenset({"unit-0"})
+    assert restored.pending_tasks == (task,)
+    normalized = json.loads(checkpoint.read_text(encoding="utf-8"))
+    assert normalized["records"] == ["record-1"]
+    assert normalized["completed_units"] == ["unit-0"]
+    assert normalized["pending_tasks"] == [task]
