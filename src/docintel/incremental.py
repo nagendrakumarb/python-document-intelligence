@@ -45,6 +45,7 @@ async def run_document_record_pipeline(
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
     queue_capacity: int = 2,
     finalizer: BoundaryFinalizer | None = None,
+    collect_results: bool = True,
 ) -> list[dict[str, Any]]:
     """Progressively process complete records from any registered source format.
 
@@ -65,6 +66,7 @@ async def run_document_record_pipeline(
             progress_callback=progress_callback,
             queue_capacity=queue_capacity,
             finalizer=finalizer,
+            collect_results=collect_results,
         )
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
     pending_state = checkpoint.pending_record
@@ -109,6 +111,7 @@ async def run_document_record_pipeline(
         publish=publish,
         queue_capacity=queue_capacity,
         event_callback=progress_callback,
+        collect_results=collect_results,
     )
 
 
@@ -160,6 +163,7 @@ async def run_pdf_record_pipeline(
         publish=publish,
         queue_capacity=queue_capacity,
         event_callback=progress_callback,
+        collect_results=collect_results,
     )
 
 
@@ -175,6 +179,7 @@ async def run_document_question_pipeline(
     publish: RecordPublisher | None = None,
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
     queue_capacity: int = 2,
+    collect_results: bool = True,
 ) -> list[dict[str, Any]]:
     """Apply question interpretation to any registered source format.
 
@@ -194,6 +199,7 @@ async def run_document_question_pipeline(
             publish=publish,
             progress_callback=progress_callback,
             queue_capacity=queue_capacity,
+            collect_results=collect_results,
         )
     return await run_document_record_pipeline(
         source_path,
@@ -204,6 +210,7 @@ async def run_document_question_pipeline(
         publish=publish,
         progress_callback=progress_callback,
         queue_capacity=queue_capacity,
+        collect_results=collect_results,
     )
 
 
@@ -232,5 +239,5 @@ async def run_pdf_question_pipeline(
         publish=publish,
         progress_callback=progress_callback,
         queue_capacity=queue_capacity,
-
+        collect_results=collect_results,
     )
