@@ -16,6 +16,7 @@ from docintel.models import (
     ExtractedText,
     ExtractionResult,
     SourceLocation,
+    metadata_for,
 )
 from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
 from docintel.record_checkpoint import RecordCheckpointStore
