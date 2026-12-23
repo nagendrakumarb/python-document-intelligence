@@ -209,3 +209,42 @@ def test_resume_predecessor_page_is_reported_as_context_not_new_progress(tmp_pat
         and event.get("page_number") == 1
         for event in events
     )
+
+
+
+def test_duplicate_docling_picture_references_emit_one_cross_page_association(tmp_path, monkeypatch):
+    from docintel import source_units
+    from docintel.cross_page_visuals import VisualAssociation
+
+    source = tmp_path / "duplicate-picture-references.pdf"
+    make_pdf(source)
+    original = PdfImageBackend.extract_page
+
+    def repeated_reference(self, path, page_number):
+        extraction = original(self, path, page_number)
+        if page_number == 1 and extraction.blocks:
+            repeated = extraction.blocks[0]
+            extraction = ExtractionResult(
+                metadata=extraction.metadata,
+                content_type=extraction.content_type,
+                images=extraction.images,
+                blocks=(repeated, repeated, *extraction.blocks[1:]),
+                engine=extraction.engine,
+            )
+        return extraction
+
+    monkeypatch.setattr(PdfImageBackend, "extract_page", repeated_reference)
+    monkeypatch.setattr(
+        source_units,
+        "associate_visual_fragments",
+        lambda first, second: VisualAssociation(
+            "review_required", 0.2, (first.fragment_id, second.fragment_id),
+            "ambiguous synthetic association",
+        ),
+    )
+
+    units = list(iter_pdf_content_block_units(source, backend=PdfImageBackend()))
+    reviews = [unit for unit in units if unit.source_kind == "cross_page_visual_review"]
+    identities = [unit.unit_id for unit in reviews]
+
+    assert len(identities) == len(set(identities))
