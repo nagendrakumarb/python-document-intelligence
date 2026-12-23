@@ -1402,7 +1402,7 @@ def test_repeated_embedded_image_not_spanning_page_edges_is_not_merged(tmp_path:
 def test_pdf_source_unit_indices_remain_ordered_after_more_than_one_thousand_blocks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
-    import docintel.source_units as source_units
+    from docintel import source_units
 
     source = tmp_path / "many-blocks.pdf"
     document = fitz.open()
@@ -1454,7 +1454,7 @@ def test_pdf_source_unit_indices_remain_ordered_after_more_than_one_thousand_blo
 
     indices = [unit.index for unit in units]
     assert len(units) == 1_005
-    assert all(current > previous for previous, current in zip(indices, indices[1:]))
+    assert all(indices[index + 1] > indices[index] for index in range(len(indices) - 1))
     ids = [unit.unit_id for unit in units]
     assert ids[0] == "pdf:1:block:0"
     assert ids[1_001] == "pdf:1:block:1001"
