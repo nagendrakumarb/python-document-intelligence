@@ -186,7 +186,7 @@ class IncrementalRecordAssembler:
         prevents generic extraction from silently treating arbitrary trailing
         content as a complete logical record.
         """
-        if not self._pending_units:
+        if not self._pending_units and not self._pending_refs:
             return ()
         if self._finalizer is None and self._stateful_policy is None:
             self._emit(
@@ -209,6 +209,18 @@ class IncrementalRecordAssembler:
                 reason="configured finalizer did not confirm a complete trailing record",
             )
             return ()
+        if self._spool is not None and self._stateful_policy is not None:
+            if boundary.consumed_unit_count != len(self._pending_refs):
+                raise ValueError("A spooled finalizer must consume the complete active record.")
+            refs = tuple(self._pending_refs)
+            self._pending_refs.clear()
+            return (RecordTask(
+                record_id=boundary.record_id,
+                unit_ids=tuple(item[0] for item in refs),
+                payload=boundary.payload,
+                next_unit_index=refs[-1][1] + 1,
+                source_spool_directory=str(self._spool.directory),
+            ),)
         if boundary.consumed_unit_count != len(self._pending_units):
             raise ValueError("A finalizer must consume all pending source units.")
         return self._tasks_from_boundaries((boundary,))
@@ -226,6 +238,11 @@ class IncrementalRecordAssembler:
                 }
                 for unit in self._pending_units
             ],
+            "spooled_unit_refs": [
+                {"unit_id": unit_id, "index": index}
+                for unit_id, index in self._pending_refs
+            ],
+            "spool_directory": str(self._spool.directory) if self._spool is not None else None,
             "next_unit_index": self._next_unit_index,
             "boundary_policy_state": (
                 self._stateful_policy.snapshot()
@@ -241,10 +258,11 @@ class IncrementalRecordAssembler:
         *,
         finalizer: BoundaryFinalizer | None = None,
         event_callback: Callable[[dict[str, Any]], Any] | None = None,
+        spool: RecordUnitSpool | None = None,
     ) -> IncrementalRecordAssembler:
         """Restore unfinished units after validating their serialized shape."""
         if not state:
-            return cls(boundary_detector, finalizer=finalizer, event_callback=event_callback)
+            return cls(boundary_detector, finalizer=finalizer, event_callback=event_callback, spool=spool)
         raw_units = state.get("units", [])
         if not isinstance(raw_units, list):
             raise TypeError("Pending assembler state must contain a units list.")
@@ -268,7 +286,15 @@ class IncrementalRecordAssembler:
             pending_units=tuple(units),
             next_unit_index=next_index,
             event_callback=event_callback,
+            spool=spool,
         )
+        raw_refs = state.get("spooled_unit_refs", [])
+        if raw_refs:
+            if assembler._spool is None:
+                raise ValueError("Checkpoint contains spooled units but no spool was configured.")
+            assembler._pending_refs = [
+                (str(item["unit_id"]), int(item["index"])) for item in raw_refs
+            ]
         policy_state = state.get("boundary_policy_state")
         if assembler._stateful_policy is not None and policy_state is not None:
             if not isinstance(policy_state, dict):
