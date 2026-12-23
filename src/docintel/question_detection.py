@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import itertools
 import re
@@ -343,7 +345,13 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
             image_id = str(image.get("id") or "")
             if image_id and image_id in referenced_asset_ids:
                 encoded = str(image.get("data_base64") or "")
-                content_key = hashlib.sha256(encoded.encode("ascii", errors="ignore")).hexdigest()
+                try:
+                    image_bytes = base64.b64decode(encoded, validate=True)
+                except (binascii.Error, ValueError):
+                    continue
+                if not image_bytes:
+                    continue
+                content_key = hashlib.sha256(image_bytes).hexdigest()
                 if content_key in seen_images:
                     continue
                 seen_images.add(content_key)
