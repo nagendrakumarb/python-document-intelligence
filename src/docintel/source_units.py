@@ -101,6 +101,7 @@ def iter_pdf_page_units(
                 "stage": "source_unit_started",
                 "completed": page_number - 1,
                 "total": total_pages,
+                "page_number": page_number,
                 "detail": f"Extracting PDF page {page_number} of {total_pages}",
             })
         extraction = extractor.extract_page(path, page_number)
@@ -607,30 +608,64 @@ def iter_pdf_content_block_units(
     # Read one predecessor page as boundary context on resume. Its original
     # units are not replayed; only an association crossing into start_page can
     # be regenerated, so a checkpoint at page N does not hide a visual split
-    # between N-1 and N.
+    # between N-1 and N. Report this look-back as context work, not as a new
+    # extraction page or a regression in completed-page progress.
+    def report_progress(event: dict[str, Any]) -> None:
+        if progress_callback is None:
+            return
+        stage = event.get("stage")
+        page = event.get("page_number", event.get("page"))
+        if page is None and stage == "source_unit_started":
+            page = int(event.get("completed", 0)) + 1
+        if page is None and stage in {"content_block_inspected", "page_fallback_unit"}:
+            page = event.get("completed")
+        try:
+            context_page = int(page) if page is not None else None
+        except (TypeError, ValueError):
+            context_page = None
+        if context_page is not None and context_page < start_page:
+            contextual = dict(event)
+            contextual["stage"] = {
+                "source_unit_started": "source_page_context_started",
+                "source_unit_completed": "source_page_context_completed",
+                "content_block_inspected": "source_page_context_block_inspected",
+            }.get(stage, f"source_page_context_{stage or 'event'}")
+            contextual["context_only"] = True
+            contextual["context_page"] = context_page
+            contextual["completed"] = start_page - 1
+            contextual.pop("raw_extraction", None)
+            contextual["detail"] = (
+                f"Re-reading completed page {context_page} only as boundary context "
+                f"for page {start_page}; it is not new document progress."
+            )
+            progress_callback(contextual)
+            return
+        progress_callback(event)
+
+    callback = report_progress if progress_callback is not None else None
     read_start_page = max(1, start_page - 1)
     pages = iter_pdf_page_units(
         source_path, backend=backend, start_page=read_start_page,
-        progress_callback=progress_callback,
+        progress_callback=callback,
     )
     previous = _next_or_end(pages)
     if previous is None:
         return
     current = _next_or_end(pages)
     while current is not None:
-        previous_units = _pdf_page_content_units(previous, progress_callback)
-        current_units = _pdf_page_content_units(current, progress_callback)
+        previous_units = _pdf_page_content_units(previous, callback)
+        current_units = _pdf_page_content_units(current, callback)
         if int(previous.location["page_number"]) >= start_page:
             yield from previous_units
         if int(current.location["page_number"]) >= start_page:
             yield from _cross_page_visual_units(
                 source_path, previous, current, previous_units, current_units,
-                progress_callback
+                callback
             )
         previous = current
         current = _next_or_end(pages)
     if int(previous.location["page_number"]) >= start_page:
-        yield from _pdf_page_content_units(previous, progress_callback)
+        yield from _pdf_page_content_units(previous, callback)
 
 
 def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
