@@ -14,6 +14,7 @@ import platform
 import hashlib
 import sys
 import threading
+import uuid
 from pathlib import Path
 from dataclasses import asdict
 from typing import Any
@@ -100,8 +101,10 @@ def extract_questions_jsonl_with_progress(
     # A large JSON line may require several underlying writes, so serialize
     # complete records under one lock to prevent interleaved JSONL.
     write_lock = threading.Lock()
+    run_id = uuid.uuid4().hex
 
     def write_event(event: dict[str, Any]) -> None:
+        event.setdefault("run_id", run_id)
         line = json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n"
         with write_lock, progress_file.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write(line)
@@ -131,6 +134,7 @@ def extract_questions_jsonl_with_progress(
         event = {"event": "progress", **progress}
         diagnostic = {
             "bridge_version": BRIDGE_VERSION,
+            "run_id": run_id,
             "python_module": str(Path(__file__).resolve()),
             "package_root": str(Path(__file__).resolve().parent.parent),
             "runtime": runtime,
