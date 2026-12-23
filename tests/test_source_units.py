@@ -1066,3 +1066,58 @@ def test_record_commit_clears_only_its_spool_after_durable_checkpoint(tmp_path: 
     assert len(spool) == 0
     assert checkpoint.pending_tasks == ()
     assert checkpoint.records[0]["payload"] == {"accepted": True}
+
+
+
+def test_generic_pipeline_uses_disk_spool_for_stateful_record_policy(tmp_path: Path):
+    source = tmp_path / "stream.csv"
+    source.write_text("name,value\nAda,10\nGrace,20\n", encoding="utf-8")
+    checkpoint_path = tmp_path / "spooled-progress.json"
+    observed_spool_directories = []
+
+    class TwoRowPolicy:
+        def __init__(self):
+            self.seen = 0
+
+        def feed(self, unit):
+            self.seen += 1
+            if self.seen == 2:
+                return (RecordBoundary("two-row-record", {"row_count": 2}, 2),)
+            return ()
+
+        def finish(self):
+            return None
+
+        def snapshot(self):
+            return {"seen": self.seen}
+
+        def restore(self, state):
+            self.seen = state["seen"]
+
+    def handler(task):
+        assert task.source_spool_directory is not None
+        spool = RecordUnitSpool(task.source_spool_directory)
+        units = list(spool.iter_units())
+        observed_spool_directories.append(task.source_spool_directory)
+        return {
+            "record_id": task.record_id,
+            "source_unit_ids": [unit.unit_id for unit in units],
+            "source_text": [unit.extraction.full_text for unit in units],
+        }
+
+    async def run():
+        return await run_document_record_pipeline(
+            source,
+            checkpoint_path,
+            TwoRowPolicy(),
+            handler,
+        )
+
+    results = asyncio.run(run())
+
+    assert len(results) == 1
+    assert results[0]["record_id"] == "two-row-record"
+    assert results[0]["source_unit_ids"] == ["csv:2", "csv:3"]
+    assert len(results[0]["source_text"]) == 2
+    assert observed_spool_directories
+    assert len(RecordUnitSpool(observed_spool_directories[0])) == 0
