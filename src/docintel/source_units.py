@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from docintel.docling_backend import DoclingBackend
 from docintel.cross_page_visuals import VisualFragment, associate_visual_fragments
+from docintel.docling_backend import DoclingBackend
 from docintel.models import (
     ContentBlock,
     ExtractedText,
