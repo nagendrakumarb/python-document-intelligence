@@ -922,3 +922,69 @@ def test_pdf_finalizer_records_are_included_in_last_page_terminal_outcome(tmp_pa
     assert outcome["page"] == 1
     assert outcome["outcome"] == "records_emitted"
     assert outcome["records_emitted"] == 1
+
+
+def test_stateful_boundary_policy_receives_each_unit_once_and_restores_state():
+    class Policy:
+        def __init__(self):
+            self.seen = 0
+            self.feed_ids = []
+
+        def feed(self, unit):
+            self.seen += 1
+            self.feed_ids.append(unit.unit_id)
+            if self.seen == 2:
+                return (RecordBoundary("stateful-record", {"units": self.feed_ids.copy()}, 2),)
+            return ()
+
+        def finish(self):
+            return None
+
+        def snapshot(self):
+            return {"seen": self.seen, "feed_ids": list(self.feed_ids)}
+
+        def restore(self, state):
+            self.seen = state["seen"]
+            self.feed_ids = list(state["feed_ids"])
+
+    policy = Policy()
+    assembler = IncrementalRecordAssembler(policy)
+    assert assembler.add(_unit("stateful:1", 0)) == ()
+    state = assembler.pending_state()
+
+    restored_policy = Policy()
+    restored = IncrementalRecordAssembler.from_pending_state(restored_policy, state)
+    tasks = restored.add(_unit("stateful:2", 1))
+
+    assert len(tasks) == 1
+    assert tasks[0].record_id == "stateful-record"
+    assert tasks[0].unit_ids == ("stateful:1", "stateful:2")
+    assert restored_policy.feed_ids == ["stateful:1", "stateful:2"]
+    assert restored.pending_units == ()
+
+
+def test_stateful_boundary_policy_finish_can_finalize_without_legacy_finalizer():
+    class Policy:
+        def __init__(self):
+            self.seen = 0
+
+        def feed(self, unit):
+            self.seen += 1
+            return ()
+
+        def finish(self):
+            return RecordBoundary("final-stateful", {"count": self.seen}, self.seen)
+
+        def snapshot(self):
+            return {"seen": self.seen}
+
+        def restore(self, state):
+            self.seen = state["seen"]
+
+    assembler = IncrementalRecordAssembler(Policy())
+    assembler.add(_unit("stateful:tail", 0))
+
+    tasks = assembler.flush()
+
+    assert len(tasks) == 1
+    assert tasks[0].record_id == "final-stateful"
