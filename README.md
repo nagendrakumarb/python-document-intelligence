@@ -100,6 +100,32 @@ units. It does not assume that a document contains questions. Unsupported legacy
 formats fail explicitly rather than being silently misrouted. The caller can
 supply a Docling backend for PDF and a text chunk size for plain-text sources.
 
+
+### Cross-page visual continuity
+
+PDF page boundaries are not assumed to be logical visual boundaries. The progressive
+PDF reader keeps one page of look-ahead and associates visual fragments across
+consecutive pages while retaining the original page/block units.
+
+The reconstruction path uses two independent evidence routes:
+
+- **Exact embedded-image recovery:** when both pages reference the same PDF image
+  object, the placements must overflow opposing page edges, align horizontally,
+  share the same image transform, and meet at the same source-image coordinate.
+  The original embedded image is then recovered rather than approximating it
+  from page screenshots.
+- **Raster-fragment registration:** when page extraction supplies separate image
+  fragments with detectable overlap, OpenCV feature matching and a RANSAC
+  homography must establish a stable geometric relationship before a composite
+  is produced.
+
+Page adjacency alone never triggers a merge. If fragments are plausibly related
+but overlap/identity evidence is insufficient (including separately rasterized
+non-overlapping fragments), the stream emits a review-required association and
+keeps both originals intact. Source page IDs, fragment IDs, geometry, confidence
+and reconstruction evidence travel with the logical visual. A resumed scan reads
+the preceding page as context without replaying its completed source units.
+
 Table blocks from Docling, CSV, Excel, Word and PowerPoint are exposed by
 `ContentInterpreter` through the same versioned cell-grid shape while retaining
 source-specific attributes. Header semantics are marked only where the source
