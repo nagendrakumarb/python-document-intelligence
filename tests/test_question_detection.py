@@ -8,12 +8,12 @@ from docintel.models import (
     SourceLocation,
 )
 from docintel.question_detection import (
+    QuestionBoundaryPolicy,
     detect_question_boundaries,
     finalize_question_record,
 )
 from docintel.record_assembler import IncrementalRecordAssembler
 from docintel.record_spool import RecordUnitSpool
-from docintel.question_detection import QuestionBoundaryPolicy
 from docintel.source_units import SourceUnit
 
 

@@ -204,7 +204,6 @@ async def run_document_question_pipeline(
         publish=publish,
         progress_callback=progress_callback,
         queue_capacity=queue_capacity,
-
     )
 
 
