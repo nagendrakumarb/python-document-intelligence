@@ -1,4 +1,6 @@
 import asyncio
+import base64
+from io import BytesIO
 from pathlib import Path
 
 import fitz
@@ -24,6 +26,7 @@ from docintel.source_units import (
     iter_document_source_units,
     iter_excel_row_units,
     iter_pdf_page_units,
+    iter_pdf_content_block_units,
     iter_pdf_record_tasks,
     iter_powerpoint_slide_units,
     iter_text_chunk_units,
@@ -1167,3 +1170,150 @@ def test_spooled_stateful_boundary_closes_prefix_and_retains_next_record(tmp_pat
     assert [unit.unit_id for unit in RecordUnitSpool(pending["spool_directory"]).iter_units()] == [
         "record:next",
     ]
+
+class FakeVisualPageBackend:
+    def __init__(self, metadata, page_images, page_boxes=None):
+        self.metadata = metadata
+        self.page_images = page_images
+        self.page_boxes = page_boxes or {}
+        self.pages = []
+
+    def extract_page(self, path, page_number):
+        from docintel.models import ContentBlock
+
+        self.pages.append(page_number)
+        image = self.page_images[page_number - 1]
+        output = BytesIO()
+        image.save(output, format="PNG")
+        asset_id = f"visual-{page_number}"
+        box = self.page_boxes.get(
+            page_number, (20.0, 10.0, 575.0, 790.0)
+        )
+        block = ContentBlock(
+            block_id=asset_id,
+            sequence=0,
+            kind="image",
+            source=SourceLocation(
+                page_number=page_number,
+                bounding_box=box,
+                coordinate_space="page",
+                coordinate_origin="TOPLEFT",
+            ),
+            asset_id=asset_id,
+        )
+        return ExtractionResult(
+            metadata=self.metadata,
+            content_type="pdf",
+            images=({
+                "id": asset_id,
+                "mime_type": "image/png",
+                "data_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+            },),
+            blocks=(block,),
+            engine="visual_fixture",
+        )
+
+
+def _two_page_pdf(path, count=2):
+    document = fitz.open()
+    for _ in range(count):
+        document.new_page(width=595, height=842)
+    document.save(path)
+    document.close()
+
+
+def test_pdf_stream_emits_reconstructed_visual_and_retains_original_fragments(tmp_path: Path):
+    Image = pytest.importorskip("PIL.Image")
+    ImageDraw = pytest.importorskip("PIL.ImageDraw")
+    pytest.importorskip("cv2")
+    import random
+
+    source = tmp_path / "split-visual.pdf"
+    _two_page_pdf(source)
+    rng = random.Random(20261223)
+    original = Image.new("RGB", (600, 900), "white")
+    draw = ImageDraw.Draw(original)
+    for _ in range(220):
+        x, y = rng.randrange(600), rng.randrange(900)
+        radius = rng.randrange(3, 15)
+        draw.ellipse(
+            (x-radius, y-radius, x+radius, y+radius),
+            fill=tuple(rng.randrange(220) for _ in range(3)),
+        )
+    first = original.crop((0, 0, 600, 560))
+    second = original.crop((0, 340, 600, 900))
+    backend = FakeVisualPageBackend(
+        metadata_for(source), [first, second],
+        {1: (20, 100, 575, 790), 2: (20, 10, 575, 700)},
+    )
+
+    units = list(iter_pdf_content_block_units(source, backend=backend))
+
+    assert backend.pages == [1, 2]
+    assert [unit.location["page_number"] for unit in units
+            if unit.source_kind == "pdf_content_block"] == [1, 2]
+    composites = [unit for unit in units
+                  if unit.source_kind == "cross_page_visual_composite"]
+    assert len(composites) == 1
+    composite = composites[0]
+    assert composite.extraction.images[0]["data_base64"]
+    block = composite.extraction.blocks[0]
+    assert block.kind == "composite"
+    assert block.attributes["original_fragments_preserved"] is True
+    assert block.attributes["source_pages"] == [1, 2]
+    assert block.attributes["fragment_ids"] == ["p1:visual-1", "p2:visual-2"]
+
+
+def test_pdf_stream_emits_review_candidate_when_continuity_cannot_be_proved(tmp_path: Path):
+    Image = pytest.importorskip("PIL.Image")
+    source = tmp_path / "uncertain-visual.pdf"
+    _two_page_pdf(source)
+    backend = FakeVisualPageBackend(
+        metadata_for(source),
+        [Image.new("RGB", (500, 500), "white"),
+         Image.new("RGB", (500, 500), "white")],
+        {1: (20, 100, 575, 790), 2: (20, 10, 575, 700)},
+    )
+
+    units = list(iter_pdf_content_block_units(source, backend=backend))
+
+    reviews = [unit for unit in units
+               if unit.source_kind == "cross_page_visual_review"]
+    assert len(reviews) == 1
+    block = reviews[0].extraction.blocks[0]
+    assert block.attributes["requires_human_review"] is True
+    assert block.attributes["original_fragments_preserved"] is True
+    assert reviews[0].extraction.images == ()
+
+
+def test_pdf_visual_stream_reloads_predecessor_context_on_resume(tmp_path: Path):
+    Image = pytest.importorskip("PIL.Image")
+    source = tmp_path / "resume-visual.pdf"
+    _two_page_pdf(source, count=3)
+    image = Image.new("RGB", (500, 500), "white")
+    backend = FakeVisualPageBackend(
+        metadata_for(source), [image, image, image],
+        {
+            1: (20, 100, 575, 790),
+            2: (20, 10, 575, 790),
+            3: (20, 10, 575, 700),
+        },
+    )
+
+    units = list(iter_pdf_content_block_units(
+        source, backend=backend, start_page=2
+    ))
+
+    assert backend.pages == [1, 2, 3]
+    assert not any(
+        unit.source_kind == "pdf_content_block"
+        and unit.location["page_number"] == 1
+        for unit in units
+    )
+    review_pairs = [
+        unit.location["source_pages"] for unit in units
+        if unit.source_kind == "cross_page_visual_review"
+    ]
+    assert [1, 2] in review_pairs
+    assert [2, 3] in review_pairs
+
