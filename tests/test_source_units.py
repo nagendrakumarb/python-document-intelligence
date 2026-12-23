@@ -1121,3 +1121,49 @@ def test_generic_pipeline_uses_disk_spool_for_stateful_record_policy(tmp_path: P
     assert len(results[0]["source_text"]) == 2
     assert observed_spool_directories
     assert len(RecordUnitSpool(observed_spool_directories[0])) == 0
+
+
+
+def test_spooled_stateful_boundary_closes_prefix_and_retains_next_record(tmp_path: Path):
+    class TwoRecordPolicy:
+        def __init__(self):
+            self.count = 0
+
+        def feed(self, unit):
+            self.count += 1
+            if unit.unit_id == "record:next":
+                return (RecordBoundary("record:first", {"closed": True}, 2),)
+            return ()
+
+        def finish(self):
+            return None
+
+        def snapshot(self):
+            return {"count": self.count}
+
+        def restore(self, state):
+            self.count = state["count"]
+
+    first_spool = RecordUnitSpool(tmp_path / "spools" / "active")
+    assembler = IncrementalRecordAssembler(TwoRecordPolicy(), spool=first_spool)
+    assembler.add(_unit("record:first:page1", 0))
+    assembler.add(_unit("record:first:page2", 1))
+    tasks = assembler.add(_unit("record:next", 2))
+
+    assert len(tasks) == 1
+    task = tasks[0]
+    assert task.unit_ids == ("record:first:page1", "record:first:page2")
+    assert [unit.unit_id for unit in RecordUnitSpool(task.source_spool_directory).iter_units()] == [
+        "record:first:page1",
+        "record:first:page2",
+    ]
+    pending = assembler.pending_state()
+    assert [item["unit_id"] for item in pending["spooled_unit_refs"]] == ["record:next"]
+    assert [unit.unit_id for unit in RecordUnitSpool(pending["spool_directory"]).iter_units()] == [
+        "record:next",
+    ]
+
+    RecordUnitSpool(task.source_spool_directory).clear()
+    assert [unit.unit_id for unit in RecordUnitSpool(pending["spool_directory"]).iter_units()] == [
+        "record:next",
+    ]
