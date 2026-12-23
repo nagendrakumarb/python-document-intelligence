@@ -270,7 +270,12 @@ def _reconstruct_cross_page_visuals(units, images, blocks) -> None:
                 break
             if second.page_number != first.page_number + 1:
                 continue
-            association = associate_visual_fragments(first, second)
+            try:
+                association = associate_visual_fragments(first, second)
+            except (ImportError, ValueError):
+                # A malformed/unsupported fragment must not fail the document
+                # import; keep its original bytes and provenance for review.
+                continue
             if association.status != "reconstructed" or not association.composite_base64:
                 continue
             composite_id = "composite-" + hashlib.sha256(
@@ -317,6 +322,8 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
     seen_images: set[str] = set()
     for unit in units:
         for metadata, text in _block_text(unit):
+            if metadata.get("kind") in {"image", "visual", "composite"} and _is_decorative_visual(metadata):
+                continue
             blocks.append({**metadata, "text": text})
             if text:
                 text_parts.append(text)
@@ -329,6 +336,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
             str(metadata.get("asset_id") or metadata.get("block_id"))
             for metadata, _ in _block_text(unit)
             if metadata.get("kind") in {"image", "visual", "composite"}
+            and not _is_decorative_visual(metadata)
             and (metadata.get("asset_id") or metadata.get("block_id"))
         }
         for image in unit.extraction.images:
