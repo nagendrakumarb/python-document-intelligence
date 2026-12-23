@@ -143,12 +143,22 @@ async def run_pdf_record_pipeline(
     )
 
     async def producer():
+        completed_unit_ids = checkpoint.completed_units
+        # Resume from the first contiguous incomplete page. The durable page
+        # manifest is authoritative when a prior interrupted run advanced
+        # completed_units farther than the legacy next_unit_index field.
+        from docintel.source_units import pdf_page_count
+
+        total_pages = pdf_page_count(source_path)
+        start_page = 1
+        while start_page <= total_pages and f"pdf:{start_page}" in completed_unit_ids:
+            start_page += 1
         async for task in iter_pdf_record_tasks(
             source_path,
             assembler,
             backend=backend,
-            start_page=checkpoint.next_unit_index + 1,
-            completed_unit_ids=checkpoint.completed_units,
+            start_page=start_page,
+            completed_unit_ids=completed_unit_ids,
             progress_callback=progress_callback,
             checkpoint=checkpoint,
         ):
