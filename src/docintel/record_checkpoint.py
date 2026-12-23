@@ -135,6 +135,11 @@ class RecordCheckpointStore:
             yield self._read_record(record_id)
 
     @property
+    def completed_record_count(self) -> int:
+        """Return the manifest count without loading completed record payloads."""
+        return len(self._state["records"])
+
+    @property
     def next_unit_index(self) -> int:
         return self._state["next_unit_index"]
 
