@@ -270,7 +270,146 @@ def _pdf_page_content_units(
     return units
 
 
+
+def _shared_pdf_image_xref_units(
+    source_path: str | Path,
+    first_page: SourceUnit,
+    second_page: SourceUnit,
+    metadata: Any,
+) -> list[SourceUnit]:
+    """Recover the exact original image when one PDF image object crosses pages.
+
+    This handles non-overlapping page crops without trying to invent pixels:
+    both pages must reference the same embedded image object, the placements
+    must overflow opposing page edges, their horizontal transforms must match,
+    and the source-image coordinate at the page seam must be continuous.
+    """
+    try:
+        import fitz
+    except ImportError:
+        return []
+    first_number = int(first_page.location["page_number"])
+    second_number = int(second_page.location["page_number"])
+    if second_number != first_number + 1:
+        return []
+    with fitz.open(Path(source_path).expanduser().resolve()) as document:
+        first_pdf_page = document[first_number - 1]
+        second_pdf_page = document[second_number - 1]
+        if first_pdf_page.rotation or second_pdf_page.rotation:
+            return []
+        first_images = {int(item[0]): int(item[1]) for item in first_pdf_page.get_images(full=True)}
+        second_images = {int(item[0]): int(item[1]) for item in second_pdf_page.get_images(full=True)}
+        shared_xrefs = sorted(set(first_images) & set(second_images))
+        results: list[SourceUnit] = []
+        for xref in shared_xrefs:
+            placements_a = first_pdf_page.get_image_rects(xref, transform=True)
+            placements_b = second_pdf_page.get_image_rects(xref, transform=True)
+            matched = None
+            for rect_a, matrix_a in placements_a:
+                for rect_b, matrix_b in placements_b:
+                    # The same image placement must extend beyond the bottom of
+                    # page A and above the top of page B; merely touching an edge
+                    # is not sufficient evidence of a page-spanning source.
+                    if rect_a.y1 <= first_pdf_page.rect.height + 1.0:
+                        continue
+                    if rect_b.y0 >= -1.0:
+                        continue
+                    width_a = rect_a.width / first_pdf_page.rect.width
+                    width_b = rect_b.width / second_pdf_page.rect.width
+                    center_a = rect_a.x0 + rect_a.width / 2
+                    center_b = rect_b.x0 + rect_b.width / 2
+                    if abs(width_a - width_b) > 0.015:
+                        continue
+                    if abs(center_a / first_pdf_page.rect.width - center_b / second_pdf_page.rect.width) > 0.015:
+                        continue
+                    # PyMuPDF's image matrices map normalized image coordinates
+                    # to page coordinates. Matching scale/rotation and matching
+                    # source y at the page seam proves the two visible pieces
+                    # are crops of one continuous embedded image.
+                    linear_a = (matrix_a.a, matrix_a.b, matrix_a.c, matrix_a.d)
+                    linear_b = (matrix_b.a, matrix_b.b, matrix_b.c, matrix_b.d)
+                    if any(abs(a - b) > 1e-4 for a, b in zip(linear_a, linear_b)):
+                        continue
+                    if abs(matrix_a.d) < 1e-9:
+                        continue
+                    source_y_a = (first_pdf_page.rect.height - matrix_a.f) / matrix_a.d
+                    source_y_b = (0.0 - matrix_b.f) / matrix_b.d
+                    if abs(source_y_a - source_y_b) > 0.015:
+                        continue
+                    matched = (rect_a, rect_b, matrix_a, matrix_b)
+                    break
+                if matched:
+                    break
+            if matched is None:
+                continue
+
+            try:
+                pixmap = fitz.Pixmap(document, xref)
+                soft_mask = first_images.get(xref, 0)
+                if soft_mask:
+                    mask = fitz.Pixmap(document, soft_mask)
+                    pixmap = fitz.Pixmap(pixmap, mask)
+                if pixmap.n - pixmap.alpha > 3:
+                    pixmap = fitz.Pixmap(fitz.csRGB, pixmap)
+                image_bytes = pixmap.tobytes("png")
+            except (RuntimeError, ValueError, TypeError):
+                continue
+            encoded = base64.b64encode(image_bytes).decode("ascii")
+            block_id = f"cross-page-pdf-xref:{first_number}:{second_number}:{xref}"
+            rect_a, rect_b, matrix_a, matrix_b = matched
+            block = ContentBlock(
+                block_id=block_id,
+                sequence=0,
+                kind="composite",
+                source=SourceLocation(
+                    page_number=first_number,
+                    source_region="shared_pdf_image_object_across_page_boundary",
+                    coordinate_space="page",
+                ),
+                asset_id=f"{block_id}:asset",
+                attributes={
+                    "association_status": "reconstructed",
+                    "reconstruction_method": "shared_pdf_image_xref",
+                    "source_xref": xref,
+                    "source_pages": [first_number, second_number],
+                    "confidence": 0.99,
+                    "requires_human_review": False,
+                    "original_fragments_preserved": True,
+                    "source_page_rectangles": [
+                        [rect_a.x0, rect_a.y0, rect_a.x1, rect_a.y1],
+                        [rect_b.x0, rect_b.y0, rect_b.x1, rect_b.y1],
+                    ],
+                    "source_transform": list(matrix_a),
+                    "seam_source_coordinate": source_y_a,
+                },
+            )
+            results.append(SourceUnit(
+                unit_id=block_id,
+                index=second_page.index * 1_000_000 - 2,
+                source_kind="cross_page_visual_composite",
+                location={
+                    "page_number": second_number,
+                    "source_pages": [first_number, second_number],
+                    "source_xref": xref,
+                    "association_status": "reconstructed",
+                },
+                extraction=ExtractionResult(
+                    metadata=metadata,
+                    content_type="cross_page_visual",
+                    images=({
+                        "id": block.asset_id,
+                        "mime_type": "image/png",
+                        "data_base64": encoded,
+                    },),
+                    blocks=(block,),
+                    engine="shared_pdf_image_xref",
+                ),
+            ))
+        return results
+
+
 def _cross_page_visual_units(
+    source_path: str | Path,
     first_page: SourceUnit,
     second_page: SourceUnit,
     first_units: list[SourceUnit],
@@ -293,6 +432,15 @@ def _cross_page_visual_units(
                 if asset and asset.get("data_base64"):
                     target.append((unit, block, asset))
     associations: list[SourceUnit] = []
+    metadata = (
+        first_units[0].extraction.metadata if first_units
+        else second_units[0].extraction.metadata
+    )
+    exact_source_units = _shared_pdf_image_xref_units(
+        source_path, first_page, second_page, metadata
+    )
+    if exact_source_units:
+        return exact_source_units
     first_number = int(first_page.location["page_number"])
     second_number = int(second_page.location["page_number"])
     for first_unit, first_block, first_asset in first_visuals:
