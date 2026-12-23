@@ -323,6 +323,7 @@ def _cross_page_visual_units(
                 page_width=first_page.location.get("page_width"),
                 page_height=first_page.location.get("page_height"),
                 coordinate_origin=first_unit.location.get("coordinate_origin"),
+                page_rotation=int(first_page.location.get("page_rotation", 0)),
             )
             fragment_b = VisualFragment(
                 fragment_id=f"p{second_number}:{second_block.block_id}",
@@ -332,6 +333,7 @@ def _cross_page_visual_units(
                 page_width=second_page.location.get("page_width"),
                 page_height=second_page.location.get("page_height"),
                 coordinate_origin=second_unit.location.get("coordinate_origin"),
+                page_rotation=int(second_page.location.get("page_rotation", 0)),
             )
             result = associate_visual_fragments(fragment_a, fragment_b)
             if result.status not in {"reconstructed", "review_required"}:
