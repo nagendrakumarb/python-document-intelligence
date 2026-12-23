@@ -73,9 +73,18 @@ class RecordUnitSpool:
     def __len__(self) -> int:
         return sum(1 for _ in self.directory.glob(self._PATTERN))
 
-    def iter_units(self) -> Iterator[SourceUnit]:
-        """Read units in source order, materializing only the current unit."""
-        for path in sorted(self.directory.glob(self._PATTERN)):
+    def iter_units(
+        self, unit_refs: tuple[tuple[str, int], ...] | None = None
+    ) -> Iterator[SourceUnit]:
+        """Read selected units in source order, materializing one at a time."""
+        if unit_refs is None:
+            paths = sorted(self.directory.glob(self._PATTERN))
+        else:
+            paths = []
+            for unit_id, index in unit_refs:
+                identity = hashlib.sha256(unit_id.encode("utf-8")).hexdigest()[:16]
+                paths.append(self.directory / f"unit-{index:020d}-{identity}.json")
+        for path in paths:
             payload: Any = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(payload, dict) or not isinstance(
                 payload.get("extraction"), dict
@@ -106,6 +115,13 @@ class RecordUnitSpool:
                 source.unlink()
             else:
                 os.replace(source, target)
+
+    def discard_units(self, unit_refs: tuple[tuple[str, int], ...]) -> None:
+        """Discard selected source units, for example preamble before a record."""
+        for unit_id, index in unit_refs:
+            identity = hashlib.sha256(unit_id.encode("utf-8")).hexdigest()[:16]
+            path = self.directory / f"unit-{index:020d}-{identity}.json"
+            path.unlink(missing_ok=True)
 
     def clear(self) -> None:
         """Remove persisted units after the owning record is committed."""

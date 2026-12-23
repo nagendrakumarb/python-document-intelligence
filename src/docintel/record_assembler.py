@@ -163,6 +163,11 @@ class IncrementalRecordAssembler:
                     refs = tuple(self._pending_refs[:consumed])
                     remaining_refs = tuple(self._pending_refs[consumed:])
                     record_spool = self._spool
+                    payload_builder = getattr(self._stateful_policy, "build_payload", None)
+                    payload = (
+                        payload_builder(record_spool.iter_units(refs), boundary)
+                        if callable(payload_builder) else boundary.payload
+                    )
                     next_spool = RecordUnitSpool(
                         record_spool.directory.parent / f"active-{self._next_unit_index}"
                     )
@@ -171,7 +176,7 @@ class IncrementalRecordAssembler:
                     tasks.append(RecordTask(
                         record_id=boundary.record_id,
                         unit_ids=tuple(item[0] for item in refs),
-                        payload=boundary.payload,
+                        payload=payload,
                         next_unit_index=refs[-1][1] + 1,
                         source_spool_directory=str(record_spool.directory),
                     ))
@@ -187,6 +192,31 @@ class IncrementalRecordAssembler:
                 else:
                     tasks.extend(self._tasks_from_boundaries(boundaries))
             else:
+                # A domain adapter may identify the first unit belonging to
+                # its active record. Drop preceding preamble instead of
+                # accidentally attaching it to the first logical record.
+                active_start = getattr(
+                    self._stateful_policy, "pending_record_start_unit_id", None
+                )
+                if active_start is not None:
+                    if self._spool is not None:
+                        start_position = next(
+                            (index for index, ref in enumerate(self._pending_refs)
+                             if ref[0] == active_start),
+                            None,
+                        )
+                        if start_position is not None and start_position:
+                            discarded = tuple(self._pending_refs[:start_position])
+                            self._spool.discard_units(discarded)
+                            self._pending_refs = self._pending_refs[start_position:]
+                    else:
+                        start_position = next(
+                            (index for index, item in enumerate(self._pending_units)
+                             if item.unit_id == active_start),
+                            None,
+                        )
+                        if start_position is not None and start_position:
+                            del self._pending_units[:start_position]
                 self._emit(
                     "record_boundary_not_yet_confirmed",
                     pending_unit_count=(len(self._pending_refs) if self._spool is not None else len(self._pending_units)),
@@ -241,11 +271,16 @@ class IncrementalRecordAssembler:
             if boundary.consumed_unit_count != len(self._pending_refs):
                 raise ValueError("A spooled finalizer must consume the complete active record.")
             refs = tuple(self._pending_refs)
+            payload_builder = getattr(self._stateful_policy, "build_payload", None)
+            payload = (
+                payload_builder(self._spool.iter_units(refs), boundary)
+                if callable(payload_builder) else boundary.payload
+            )
             self._pending_refs.clear()
             task = RecordTask(
                 record_id=boundary.record_id,
                 unit_ids=tuple(item[0] for item in refs),
-                payload=boundary.payload,
+                payload=payload,
                 next_unit_index=refs[-1][1] + 1,
                 source_spool_directory=str(self._spool.directory),
             )

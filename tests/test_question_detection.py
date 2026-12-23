@@ -12,6 +12,8 @@ from docintel.question_detection import (
     finalize_question_record,
 )
 from docintel.record_assembler import IncrementalRecordAssembler
+from docintel.record_spool import RecordUnitSpool
+from docintel.question_detection import QuestionBoundaryPolicy
 from docintel.source_units import SourceUnit
 
 
@@ -344,3 +346,66 @@ def test_question_markers_are_detected_when_backend_returns_text_without_blocks(
     assert "Which statement is correct?" in completed[0].payload["text"]
     assert completed[0].payload["options"] == ["A) Alpha", "B) Beta"]
     assert completed[0].payload["blocks"][0]["attributes"]["fallback_from_extraction_text"] is True
+
+
+
+def test_stateful_question_policy_streams_mult_page_record_and_preserves_image_payload(tmp_path):
+    units = (
+        _unit(0, "Cover page preamble"),
+        _unit(1, "Question 1: Identify the object."),
+        _unit(2, kind="image", asset="multi-page-image"),
+        _unit(3, "The image continues on this page.", page_number=2),
+        _unit(4, "A) Circle\\nB) Square\\nAnswer: B", page_number=3),
+        _unit(5, "Question 2: Next item.", page_number=4),
+    )
+    spool = RecordUnitSpool(tmp_path / "question-spool" / "active")
+    policy = QuestionBoundaryPolicy()
+    assembler = IncrementalRecordAssembler(policy, spool=spool)
+
+    emitted = []
+    for unit in units:
+        emitted.extend(assembler.add(unit))
+
+    assert len(emitted) == 1
+    payload = emitted[0].payload
+    assert payload["text"].startswith("Question 1:")
+    assert "Cover page preamble" not in payload["text"]
+    assert payload["representation"] == "combined"
+    assert payload["images"][0]["id"] == "multi-page-image"
+    assert payload["images"][0]["data_base64"] == "aW1hZ2U="
+    assert [item["location"]["page_number"] for item in payload["source_units"]] == [
+        1, 1, 1, 2, 3
+    ]
+
+
+def test_stateful_question_policy_restores_compact_state_and_finalizes_trailing_record(tmp_path):
+    first = _unit(0, "Question 7: First page.")
+    second = _unit(1, "Continuation on page two.", page_number=2)
+    checkpoint_spool = RecordUnitSpool(tmp_path / "resume-spool" / "active")
+    policy = QuestionBoundaryPolicy()
+    assembler = IncrementalRecordAssembler(policy, spool=checkpoint_spool)
+    assert assembler.add(first) == ()
+    assert assembler.add(second) == ()
+    state = assembler.pending_state()
+
+    restored_policy = QuestionBoundaryPolicy()
+    restored_spool = RecordUnitSpool(state["spool_directory"])
+    restored = IncrementalRecordAssembler.from_pending_state(
+        restored_policy, state, spool=restored_spool
+    )
+    final = restored.flush()
+
+    assert len(final) == 1
+    assert final[0].payload["ordinal"] == 7
+    assert "Continuation on page two." in final[0].payload["text"]
+    assert final[0].unit_ids == (first.unit_id, second.unit_id)
+
+
+def test_stateful_question_policy_does_not_promote_unclassified_image(tmp_path):
+    visual = _unit(0, kind="image", asset="unclassified")
+    assembler = IncrementalRecordAssembler(
+        QuestionBoundaryPolicy(),
+        spool=RecordUnitSpool(tmp_path / "unclassified-spool" / "active"),
+    )
+    assert assembler.add(visual) == ()
+    assert assembler.flush() == ()

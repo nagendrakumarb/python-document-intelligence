@@ -183,10 +183,7 @@ async def run_document_question_pipeline(
     EasyOCR is selected by default for PDFs, while other formats use their
     native progressive adapters.
     """
-    from docintel.question_detection import (
-        detect_question_boundaries,
-        finalize_question_record,
-    )
+    from docintel.question_detection import QuestionBoundaryPolicy
 
     if Path(source_path).suffix.lower() == ".pdf":
         return await run_pdf_question_pipeline(
@@ -201,13 +198,13 @@ async def run_document_question_pipeline(
     return await run_document_record_pipeline(
         source_path,
         checkpoint_path,
-        detect_question_boundaries,
+        QuestionBoundaryPolicy(),
         handler,
         backend=backend,
         publish=publish,
         progress_callback=progress_callback,
         queue_capacity=queue_capacity,
-        finalizer=finalize_question_record,
+
     )
 
 
@@ -222,10 +219,7 @@ async def run_pdf_question_pipeline(
     queue_capacity: int = 2,
 ) -> list[dict[str, Any]]:
     """Run the built-in question detector through progressive PDF processing."""
-    from docintel.question_detection import (
-        detect_question_boundaries,
-        finalize_question_record,
-    )
+    from docintel.question_detection import QuestionBoundaryPolicy
 
     progressive_backend = backend or DoclingBackend(
         options=DoclingOptions(ocr_engine="easyocr", languages=("en",))
@@ -233,11 +227,11 @@ async def run_pdf_question_pipeline(
     return await run_pdf_record_pipeline(
         source_path,
         checkpoint_path,
-        detect_question_boundaries,
+        QuestionBoundaryPolicy(),
         handler,
         backend=progressive_backend,
         publish=publish,
         progress_callback=progress_callback,
         queue_capacity=queue_capacity,
-        finalizer=finalize_question_record,
+
     )

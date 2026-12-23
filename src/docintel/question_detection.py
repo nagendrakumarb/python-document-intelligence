@@ -117,6 +117,8 @@ def _text_context_pages(units: tuple[SourceUnit, ...]) -> frozenset[int | None]:
 def _question_start(
     unit: SourceUnit,
     text_context_pages: frozenset[int | None] | None = None,
+    *,
+    infer_image_only: bool = True,
 ) -> tuple[str, str] | None:
     for metadata, text in _block_text(unit):
         marker = _marker_in_text(text)
@@ -184,7 +186,8 @@ def _question_start(
             "question", "question_visual", "visual_question", "puzzle_question",
         }
         image_only_candidate = (
-            not has_text_context
+            infer_image_only
+            and not has_text_context
             and len(visual_blocks) == 1
             and len(unit.extraction.images) == 1
         )
@@ -341,3 +344,86 @@ def finalize_question_record(units: tuple[SourceUnit, ...]) -> RecordBoundary | 
         payload=_record_payload(units, ordinal, "finalized_at_end_of_document"),
         consumed_unit_count=len(units),
     )
+
+
+
+class QuestionBoundaryPolicy:
+    """Restartable question-domain adapter over the generic record stream.
+
+    The policy retains only the active record identity/count/ordinal. Source
+    payloads remain in the assembler spool and are materialized only when a
+    complete logical record is handed to its handler.
+    """
+
+    def __init__(self) -> None:
+        self._active_record_id: str | None = None
+        self._active_start_unit_id: str | None = None
+        self._active_unit_count = 0
+        self._active_ordinal = 0
+
+    @property
+    def pending_record_start_unit_id(self) -> str | None:
+        return self._active_start_unit_id
+
+    def feed(self, unit: SourceUnit) -> tuple[RecordBoundary, ...]:
+        marker = _question_start(unit, infer_image_only=False)
+        if marker is None:
+            if self._active_record_id is not None:
+                self._active_unit_count += 1
+            return ()
+
+        record_id = _stable_record_id((unit,))
+        ordinal = int(marker[0]) if marker[0].isdigit() else 0
+        boundary: tuple[RecordBoundary, ...] = ()
+        if self._active_record_id is not None:
+            boundary = (RecordBoundary(
+                record_id=self._active_record_id,
+                payload={
+                    "ordinal": self._active_ordinal,
+                    "boundary_confidence": "confirmed_by_following_question",
+                },
+                consumed_unit_count=self._active_unit_count,
+            ),)
+
+        self._active_record_id = record_id
+        self._active_start_unit_id = unit.unit_id
+        self._active_unit_count = 1
+        self._active_ordinal = ordinal
+        return boundary
+
+    def finish(self) -> RecordBoundary | None:
+        if self._active_record_id is None or self._active_unit_count == 0:
+            return None
+        return RecordBoundary(
+            record_id=self._active_record_id,
+            payload={
+                "ordinal": self._active_ordinal,
+                "boundary_confidence": "finalized_at_end_of_document",
+            },
+            consumed_unit_count=self._active_unit_count,
+        )
+
+    def build_payload(self, units, boundary: RecordBoundary) -> dict[str, Any]:
+        """Rebuild one record from its spooled units, preserving original assets."""
+        materialized = tuple(units)
+        return _record_payload(
+            materialized,
+            int(boundary.payload.get("ordinal", self._active_ordinal)),
+            str(boundary.payload.get(
+                "boundary_confidence", "finalized_at_end_of_document"
+            )),
+        )
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "active_record_id": self._active_record_id,
+            "active_start_unit_id": self._active_start_unit_id,
+            "active_unit_count": self._active_unit_count,
+            "active_ordinal": self._active_ordinal,
+        }
+
+    def restore(self, state: dict[str, Any]) -> None:
+        self._active_record_id = state.get("active_record_id")
+        self._active_start_unit_id = state.get("active_start_unit_id")
+        self._active_unit_count = int(state.get("active_unit_count", 0))
+        self._active_ordinal = int(state.get("active_ordinal", 0))
