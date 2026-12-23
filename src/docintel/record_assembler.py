@@ -8,6 +8,7 @@ accumulated content is complete and safe to hand to the record handler.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from typing import Protocol
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,24 @@ BoundaryDetector = Callable[[tuple[SourceUnit, ...]], Iterable[RecordBoundary]]
 BoundaryFinalizer = Callable[[tuple[SourceUnit, ...]], RecordBoundary | None]
 
 
+class StatefulBoundaryPolicy(Protocol):
+    """Generic per-unit boundary policy with compact, restartable state."""
+
+    def feed(self, unit: SourceUnit) -> Iterable[RecordBoundary]:
+        """Consume one source unit and report newly confirmed boundaries."""
+
+    def finish(self) -> RecordBoundary | None:
+        """Optionally confirm the trailing record at end of input."""
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return JSON-serializable policy state for checkpointing."""
+
+    def restore(self, state: dict[str, Any]) -> None:
+        """Restore previously captured policy state."""
+
+
+
+
 class IncrementalRecordAssembler:
     """Retain unfinished source context and emit only confirmed complete records."""
 
@@ -42,6 +61,12 @@ class IncrementalRecordAssembler:
         event_callback: Callable[[dict[str, Any]], Any] | None = None,
     ) -> None:
         self._boundary_detector = boundary_detector
+        self._stateful_policy = (
+            boundary_detector
+            if all(callable(getattr(boundary_detector, name, None))
+                   for name in ("feed", "finish", "snapshot", "restore"))
+            else None
+        )
         self._finalizer = finalizer
         self._pending_units = list(pending_units)
         self._next_unit_index = next_unit_index
@@ -109,7 +134,11 @@ class IncrementalRecordAssembler:
         tasks: list[RecordTask] = []
 
         while self._pending_units:
-            boundaries = tuple(self._boundary_detector(tuple(self._pending_units)))
+            boundaries = tuple(
+                self._stateful_policy.feed(unit)
+                if self._stateful_policy is not None
+                else self._boundary_detector(tuple(self._pending_units))
+            )
             if not boundaries:
                 self._emit(
                     "record_boundary_not_yet_confirmed",
@@ -139,7 +168,11 @@ class IncrementalRecordAssembler:
                 reason="no finalizer configured; trailing context remains pending",
             )
             return ()
-        boundary = self._finalizer(tuple(self._pending_units))
+        boundary = (
+            self._stateful_policy.finish()
+            if self._stateful_policy is not None
+            else self._finalizer(tuple(self._pending_units))
+        )
         if boundary is None:
             self._emit(
                 "record_finalizer_deferred",
@@ -166,6 +199,10 @@ class IncrementalRecordAssembler:
                 for unit in self._pending_units
             ],
             "next_unit_index": self._next_unit_index,
+            "boundary_policy_state": (
+                self._stateful_policy.snapshot()
+                if self._stateful_policy is not None else None
+            ),
         }
 
     @classmethod
@@ -197,10 +234,16 @@ class IncrementalRecordAssembler:
         next_index = int(state.get("next_unit_index", 0))
         if units and next_index <= units[-1].index:
             raise ValueError("Pending assembler next_unit_index is inconsistent.")
-        return cls(
+        assembler = cls(
             boundary_detector,
             finalizer=finalizer,
             pending_units=tuple(units),
             next_unit_index=next_index,
             event_callback=event_callback,
         )
+        policy_state = state.get("boundary_policy_state")
+        if assembler._stateful_policy is not None and policy_state is not None:
+            if not isinstance(policy_state, dict):
+                raise TypeError("Boundary policy checkpoint state must be an object.")
+            assembler._stateful_policy.restore(policy_state)
+        return assembler
