@@ -367,11 +367,16 @@ def _shared_pdf_image_xref_units(
                     coordinate_space="page",
                 ),
                 asset_id=f"{block_id}:asset",
+                related_block_ids=(f"pdf:{first_number}", f"pdf:{second_number}"),
                 attributes={
                     "association_status": "reconstructed",
                     "reconstruction_method": "shared_pdf_image_xref",
                     "source_xref": xref,
                     "source_pages": [first_number, second_number],
+                    "source_fragment_ids": [
+                        f"pdf:{first_number}:xref:{xref}",
+                        f"pdf:{second_number}:xref:{xref}",
+                    ],
                     "confidence": 0.99,
                     "requires_human_review": False,
                     "original_fragments_preserved": True,
@@ -443,6 +448,20 @@ def _cross_page_visual_units(
         source_path, first_page, second_page, metadata
     )
     if exact_source_units:
+        if progress_callback is not None:
+            for unit in exact_source_units:
+                progress_callback({
+                    "stage": "cross_page_visual_reconstructed",
+                    "completed": int(unit.location["page_number"]),
+                    "source_pages": unit.location["source_pages"],
+                    "source_xref": unit.location["source_xref"],
+                    "confidence": 0.99,
+                    "detail": (
+                        "Recovered the original embedded PDF image after verifying "
+                        "shared image identity, opposing page overflow and exact "
+                        "source-coordinate continuity."
+                    ),
+                })
         return exact_source_units
     first_number = int(first_page.location["page_number"])
     second_number = int(second_page.location["page_number"])
