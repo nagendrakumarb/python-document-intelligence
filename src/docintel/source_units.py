@@ -379,7 +379,10 @@ def _shared_pdf_image_xref_units(
                         [rect_a.x0, rect_a.y0, rect_a.x1, rect_a.y1],
                         [rect_b.x0, rect_b.y0, rect_b.x1, rect_b.y1],
                     ],
-                    "source_transform": list(matrix_a),
+                    "source_transform": [
+                        matrix_a.a, matrix_a.b, matrix_a.c,
+                        matrix_a.d, matrix_a.e, matrix_a.f,
+                    ],
                     "seam_source_coordinate": source_y_a,
                 },
             )
