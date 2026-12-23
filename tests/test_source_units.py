@@ -15,8 +15,8 @@ from docintel.models import (
     DocumentMetadata,
     ExtractedText,
     ExtractionResult,
-    metadata_for,
     SourceLocation,
+    metadata_for,
 )
 from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
 from docintel.record_checkpoint import RecordCheckpointStore
@@ -26,8 +26,8 @@ from docintel.source_units import (
     iter_csv_row_units,
     iter_document_source_units,
     iter_excel_row_units,
-    iter_pdf_page_units,
     iter_pdf_content_block_units,
+    iter_pdf_page_units,
     iter_pdf_record_tasks,
     iter_powerpoint_slide_units,
     iter_text_chunk_units,
