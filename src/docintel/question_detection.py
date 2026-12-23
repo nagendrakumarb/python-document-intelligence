@@ -348,11 +348,10 @@ def finalize_question_record(units: tuple[SourceUnit, ...]) -> RecordBoundary | 
 
 
 class QuestionBoundaryPolicy:
-    """Restartable question-domain adapter over the generic record stream.
+    """Restartable question adapter with bounded page-level visual context.
 
-    The policy retains only the active record identity/count/ordinal. Source
-    payloads remain in the assembler spool and are materialized only when a
-    complete logical record is handed to its handler.
+    Only compact boundary state is retained. Full source units and image bytes
+    stay in the disk spool until one logical record is complete.
     """
 
     def __init__(self) -> None:
@@ -360,38 +359,198 @@ class QuestionBoundaryPolicy:
         self._active_start_unit_id: str | None = None
         self._active_unit_count = 0
         self._active_ordinal = 0
+        self._active_visual_only = False
+        self._page_number: int | None = None
+        self._page_unit_count = 0
+        self._page_has_text = False
+        self._page_visual_count = 0
+        self._page_visual_unit_id: str | None = None
+        self._page_visual_record_id: str | None = None
+        self._page_visual_offset = 0
+        self._page_visual_valid = False
+
+    @staticmethod
+    def _page_of(unit: SourceUnit) -> int | None:
+        page = unit.location.get("page_number")
+        if page is not None:
+            return int(page)
+        for block in unit.extraction.blocks:
+            if block.source.page_number is not None:
+                return int(block.source.page_number)
+        return None
+
+    @staticmethod
+    def _text_marker(unit: SourceUnit) -> tuple[str, str] | None:
+        for metadata, text in _block_text(unit):
+            marker = _marker_in_text(text)
+            if marker is not None:
+                return marker
+            attributes = metadata.get("attributes")
+            if not isinstance(attributes, dict):
+                continue
+            candidates: list[Any] = []
+            for key in ("values", "rows"):
+                values = attributes.get(key)
+                if isinstance(values, (list, tuple)):
+                    if key == "rows":
+                        candidates.extend(
+                            value for row in values if isinstance(row, (list, tuple))
+                            for value in row
+                        )
+                    else:
+                        candidates.extend(values)
+            table = attributes.get("table_structure")
+            if isinstance(table, dict) and isinstance(table.get("cells"), list):
+                candidates.extend(
+                    cell.get("text", "") for cell in table["cells"]
+                    if isinstance(cell, dict)
+                )
+            for value in candidates:
+                marker = _marker_in_text(str(value or ""))
+                if marker is not None:
+                    return marker
+        return None
+
+    @staticmethod
+    def _explicit_visual(unit: SourceUnit) -> bool:
+        for metadata, _ in _block_text(unit):
+            if metadata.get("kind") not in {"image", "visual", "composite"}:
+                continue
+            if _is_decorative_visual(metadata):
+                continue
+            attributes = metadata.get("attributes")
+            values = attributes if isinstance(attributes, dict) else {}
+            role = next((
+                values.get(key) for key in
+                ("role", "semantic_role", "content_role", "classification", "artifact_role")
+                if isinstance(values.get(key), str)
+            ), "")
+            normalized = str(role).strip().casefold().replace("-", "_").replace(" ", "_")
+            if normalized in {
+                "question", "question_visual", "visual_question", "puzzle_question",
+            }:
+                return True
+        return False
+
+    @staticmethod
+    def _valid_single_visual(unit: SourceUnit) -> bool:
+        visuals = [
+            metadata for metadata, _ in _block_text(unit)
+            if metadata.get("kind") in {"image", "visual", "composite"}
+            and not _is_decorative_visual(metadata)
+        ]
+        if len(visuals) != 1 or len(unit.extraction.images) != 1:
+            return False
+        asset_id = visuals[0].get("asset_id") or visuals[0].get("block_id")
+        return any(
+            str(image.get("id") or "") == str(asset_id)
+            and bool(image.get("data_base64"))
+            for image in unit.extraction.images
+        )
+
+    def _reset_page(self, page: int | None) -> None:
+        self._page_number = page
+        self._page_unit_count = 0
+        self._page_has_text = False
+        self._page_visual_count = 0
+        self._page_visual_unit_id = None
+        self._page_visual_record_id = None
+        self._page_visual_offset = 0
+        self._page_visual_valid = False
+
+    def _finish_page(self) -> None:
+        # Infer an unlabelled visual-only record only after seeing the whole
+        # page. Consecutive visual-only pages remain continuations of the same
+        # active visual record instead of being split at page boundaries.
+        if (
+            self._active_record_id is None
+            and self._page_number is not None
+            and not self._page_has_text
+            and self._page_visual_count == 1
+            and self._page_visual_valid
+            and self._page_visual_unit_id is not None
+            and self._page_visual_record_id is not None
+        ):
+            self._active_record_id = self._page_visual_record_id
+            self._active_start_unit_id = self._page_visual_unit_id
+            self._active_unit_count = self._page_unit_count - self._page_visual_offset
+            self._active_ordinal = self._page_number
+            self._active_visual_only = True
 
     @property
     def pending_record_start_unit_id(self) -> str | None:
-        return self._active_start_unit_id
+        if self._active_start_unit_id is not None:
+            return self._active_start_unit_id
+        if self._page_visual_count == 1 and self._page_visual_valid:
+            return self._page_visual_unit_id
+        return None
 
     def feed(self, unit: SourceUnit) -> tuple[RecordBoundary, ...]:
-        marker = _question_start(unit, infer_image_only=False)
-        if marker is None:
+        page = self._page_of(unit)
+        boundaries: tuple[RecordBoundary, ...] = ()
+        if self._page_number is not None and page is not None and page != self._page_number:
+            self._finish_page()
+            self._reset_page(page)
+        elif self._page_number is None:
+            self._reset_page(page)
+
+        text_marker = self._text_marker(unit)
+        explicit_visual = self._explicit_visual(unit)
+        if text_marker is not None:
+            record_id = _stable_record_id((unit,))
+            ordinal = int(text_marker[0]) if text_marker[0].isdigit() else 0
             if self._active_record_id is not None:
+                boundaries = (RecordBoundary(
+                    record_id=self._active_record_id,
+                    payload={
+                        "ordinal": self._active_ordinal,
+                        "boundary_confidence": "confirmed_by_following_question",
+                    },
+                    consumed_unit_count=self._active_unit_count,
+                ),)
+            self._active_record_id = record_id
+            self._active_start_unit_id = unit.unit_id
+            self._active_unit_count = 1
+            self._active_ordinal = ordinal
+            self._active_visual_only = False
+        elif explicit_visual:
+            if self._active_record_id is None or self._active_visual_only:
+                record_id = _stable_record_id((unit,))
+                if self._active_record_id is not None:
+                    boundaries = (RecordBoundary(
+                        record_id=self._active_record_id,
+                        payload={
+                            "ordinal": self._active_ordinal,
+                            "boundary_confidence": "confirmed_by_following_question",
+                        },
+                        consumed_unit_count=self._active_unit_count,
+                    ),)
+                page_ordinal = page or 0
+                self._active_record_id = record_id
+                self._active_start_unit_id = unit.unit_id
+                self._active_unit_count = 1
+                self._active_ordinal = page_ordinal
+                self._active_visual_only = True
+            else:
                 self._active_unit_count += 1
-            return ()
+        elif self._active_record_id is not None:
+            self._active_unit_count += 1
 
-        record_id = _stable_record_id((unit,))
-        ordinal = int(marker[0]) if marker[0].isdigit() else 0
-        boundary: tuple[RecordBoundary, ...] = ()
-        if self._active_record_id is not None:
-            boundary = (RecordBoundary(
-                record_id=self._active_record_id,
-                payload={
-                    "ordinal": self._active_ordinal,
-                    "boundary_confidence": "confirmed_by_following_question",
-                },
-                consumed_unit_count=self._active_unit_count,
-            ),)
-
-        self._active_record_id = record_id
-        self._active_start_unit_id = unit.unit_id
-        self._active_unit_count = 1
-        self._active_ordinal = ordinal
-        return boundary
+        self._page_unit_count += 1
+        for metadata, text in _block_text(unit):
+            if text.strip():
+                self._page_has_text = True
+            if metadata.get("kind") in {"image", "visual", "composite"} and not _is_decorative_visual(metadata):
+                self._page_visual_count += 1
+                if self._page_visual_count == 1:
+                    self._page_visual_unit_id = unit.unit_id
+                    self._page_visual_record_id = _stable_record_id((unit,))
+                    self._page_visual_offset = self._page_unit_count - 1
+                    self._page_visual_valid = self._valid_single_visual(unit)
+        return boundaries
 
     def finish(self) -> RecordBoundary | None:
+        self._finish_page()
         if self._active_record_id is None or self._active_unit_count == 0:
             return None
         return RecordBoundary(
@@ -404,10 +563,9 @@ class QuestionBoundaryPolicy:
         )
 
     def build_payload(self, units, boundary: RecordBoundary) -> dict[str, Any]:
-        """Rebuild one record from its spooled units, preserving original assets."""
-        materialized = tuple(units)
+        """Rebuild one completed record from its spool, retaining source images."""
         return _record_payload(
-            materialized,
+            tuple(units),
             int(boundary.payload.get("ordinal", self._active_ordinal)),
             str(boundary.payload.get(
                 "boundary_confidence", "finalized_at_end_of_document"
@@ -420,6 +578,15 @@ class QuestionBoundaryPolicy:
             "active_start_unit_id": self._active_start_unit_id,
             "active_unit_count": self._active_unit_count,
             "active_ordinal": self._active_ordinal,
+            "active_visual_only": self._active_visual_only,
+            "page_number": self._page_number,
+            "page_unit_count": self._page_unit_count,
+            "page_has_text": self._page_has_text,
+            "page_visual_count": self._page_visual_count,
+            "page_visual_unit_id": self._page_visual_unit_id,
+            "page_visual_record_id": self._page_visual_record_id,
+            "page_visual_offset": self._page_visual_offset,
+            "page_visual_valid": self._page_visual_valid,
         }
 
     def restore(self, state: dict[str, Any]) -> None:
@@ -427,3 +594,12 @@ class QuestionBoundaryPolicy:
         self._active_start_unit_id = state.get("active_start_unit_id")
         self._active_unit_count = int(state.get("active_unit_count", 0))
         self._active_ordinal = int(state.get("active_ordinal", 0))
+        self._active_visual_only = bool(state.get("active_visual_only", False))
+        self._page_number = state.get("page_number")
+        self._page_unit_count = int(state.get("page_unit_count", 0))
+        self._page_has_text = bool(state.get("page_has_text", False))
+        self._page_visual_count = int(state.get("page_visual_count", 0))
+        self._page_visual_unit_id = state.get("page_visual_unit_id")
+        self._page_visual_record_id = state.get("page_visual_record_id")
+        self._page_visual_offset = int(state.get("page_visual_offset", 0))
+        self._page_visual_valid = bool(state.get("page_visual_valid", False))

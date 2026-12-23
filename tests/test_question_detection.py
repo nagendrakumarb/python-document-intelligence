@@ -401,13 +401,17 @@ def test_stateful_question_policy_restores_compact_state_and_finalizes_trailing_
     assert final[0].unit_ids == (first.unit_id, second.unit_id)
 
 
-def test_stateful_question_policy_does_not_promote_unclassified_image(tmp_path):
-    visual = _unit(0, kind="image", asset="unclassified")
+def test_stateful_question_policy_waits_for_page_context_before_visual_promotion(tmp_path):
+    visual = _unit(0, kind="image", asset="social-screenshot")
+    text = _unit(1, "Olawale Kolawole\\nFollowing\\nId", page_number=1)
+    next_page = _unit(2, "Unrelated continuation.", page_number=2)
     assembler = IncrementalRecordAssembler(
         QuestionBoundaryPolicy(),
         spool=RecordUnitSpool(tmp_path / "unclassified-spool" / "active"),
     )
     assert assembler.add(visual) == ()
+    assert assembler.add(text) == ()
+    assert assembler.add(next_page) == ()
     assert assembler.flush() == ()
 
 
@@ -426,3 +430,25 @@ def test_stateful_question_policy_builds_records_without_disk_spool():
     assert completed[0].payload["ordinal"] == 3
     assert "First record." in completed[0].payload["text"]
     assert completed[0].unit_ids == (first.unit_id, continuation.unit_id)
+
+
+
+def test_stateful_question_policy_keeps_unlabelled_visual_continuations_across_pages(tmp_path):
+    first_visual = _unit(0, kind="image", asset="puzzle-page-one", page_number=1)
+    second_visual = _unit(1, kind="image", asset="puzzle-page-two", page_number=2)
+    next_question = _unit(2, "Question 8: Next record.", page_number=3)
+    assembler = IncrementalRecordAssembler(
+        QuestionBoundaryPolicy(),
+        spool=RecordUnitSpool(tmp_path / "visual-continuation" / "active"),
+    )
+
+    assert assembler.add(first_visual) == ()
+    assert assembler.add(second_visual) == ()
+    completed = assembler.add(next_question)
+
+    assert len(completed) == 1
+    assert completed[0].payload["representation"] == "visual_only"
+    assert [image["id"] for image in completed[0].payload["images"]] == [
+        "puzzle-page-one", "puzzle-page-two"
+    ]
+    assert completed[0].unit_ids == (first_visual.unit_id, second_visual.unit_id)
