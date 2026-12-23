@@ -49,7 +49,7 @@ class RecordCheckpointStore:
         pending_by_id: dict[str, dict[str, Any]] = {}
         for task in state.get("pending_tasks", []):
             if not isinstance(task, dict) or not isinstance(task.get("record_id"), str):
-                raise ValueError("Checkpoint contains a malformed pending record task.")
+                raise TypeError("Checkpoint contains a malformed pending record task.")
             record_id = task["record_id"]
             if record_id in completed_ids:
                 continue
