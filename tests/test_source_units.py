@@ -1224,6 +1224,7 @@ def _two_page_pdf(path, count=2):
 
 
 def test_pdf_stream_emits_reconstructed_visual_and_retains_original_fragments(tmp_path: Path):
+    pytest.importorskip("cv2")
     Image = pytest.importorskip("PIL.Image")
     ImageDraw = pytest.importorskip("PIL.ImageDraw")
     pytest.importorskip("cv2")
