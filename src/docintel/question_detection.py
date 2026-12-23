@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import itertools
 import re
@@ -344,7 +343,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         }
         for image in unit.extraction.images:
             image_id = str(image.get("id") or "")
-            if image_id and image_id in referenced_asset_ids:
+            if image_id and image_id in referenced_asset_ids and image_id not in seen_images:
                 encoded = str(image.get("data_base64") or "")
                 try:
                     image_bytes = base64.b64decode(encoded, validate=True)
@@ -352,15 +351,13 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
                     continue
                 if not image_bytes:
                     continue
-                content_key = hashlib.sha256(image_bytes).hexdigest()
-                if content_key in seen_images:
-                    continue
-                seen_images.add(content_key)
+                # Asset identity, not byte equality, determines duplication:
+                # separate page assets can legitimately contain identical bytes.
+                seen_images.add(image_id)
                 images.append({
                     **image,
                     "id": image_id,
                     "source_page": unit.location.get("page_number"),
-                    "target": "question",
                 })
 
     _reconstruct_cross_page_visuals(units, images, blocks, visual_ids)
