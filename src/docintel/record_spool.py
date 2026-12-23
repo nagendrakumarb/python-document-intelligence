@@ -89,6 +89,24 @@ class RecordUnitSpool:
                 extraction=extraction_from_dict(payload["extraction"]),
             )
 
+    def move_units(
+        self, unit_refs: tuple[tuple[str, int], ...], destination: RecordUnitSpool
+    ) -> None:
+        """Move selected units to another spool without loading their payloads."""
+        destination.directory.mkdir(parents=True, exist_ok=True)
+        for unit_id, index in unit_refs:
+            identity = hashlib.sha256(unit_id.encode("utf-8")).hexdigest()[:16]
+            source = self.directory / f"unit-{index:020d}-{identity}.json"
+            target = destination.directory / source.name
+            if not source.is_file():
+                raise FileNotFoundError(f"Missing spooled source unit: {unit_id}")
+            if target.exists():
+                if target.read_bytes() != source.read_bytes():
+                    raise ValueError(f"Conflicting spooled source unit: {unit_id}")
+                source.unlink()
+            else:
+                os.replace(source, target)
+
     def clear(self) -> None:
         """Remove persisted units after the owning record is committed."""
         for path in self.directory.glob(self._PATTERN):
