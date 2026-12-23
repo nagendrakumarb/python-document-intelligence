@@ -79,12 +79,49 @@ def _block_text(unit: SourceUnit) -> list[tuple[dict[str, Any], str]]:
     return found
 
 
+_QUESTION_HOW_START = re.compile(
+    r"^how\s+(?:many|much|long|far|often|soon|old|do|does|did|is|are|was|were|can|could|would|should|will)\b",
+    re.IGNORECASE,
+)
+_QUESTION_PROMPT_START = re.compile(
+    r"^(?:(?:what|which|who|whom|whose|where|when|why)\b"
+    r"|how\s+(?:many|much|long|far|often|soon|old|do|does|did|is|are|was|were|can|could|would|should|will)\b"
+    r"|(?:can|could|would|should|will|shall|is|are|was|were|do|does|did|has|have|had)\s+(?:you|we|i|the|this|that|a|an|any|someone|something)\b"
+    r"|(?:identify|select|choose|calculate|compute|determine|find|complete|match|state|explain|describe|define|name|list|give|write|solve|evaluate|compare|classify|derive|prove|show|consider|given|read|refer|look|observe|study|use|using)\b)",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_question_prompt(text: str) -> bool:
+    candidate = text.strip()
+    if not candidate:
+        return False
+    first_line = candidate.splitlines()[0].strip()
+    # "How our product is made — did you know?" is a post title, not a
+    # question prompt. Accept "How" only with interrogative auxiliaries or
+    # quantity words (How many / How do / How is ...).
+    if first_line.casefold().startswith("how ") and not _QUESTION_HOW_START.match(first_line):
+        return False
+    return first_line.endswith("?") or bool(_QUESTION_PROMPT_START.match(first_line))
+
+
 def _marker_in_text(text: str) -> tuple[str, str] | None:
-    for line in text.splitlines():
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
         match = _QUESTION_START.match(line)
         if match:
             number = match.group("keyword_number") or match.group("number")
-            return number, match.group("content").strip()
+            content = match.group("content").strip()
+            if _looks_like_question_prompt(content):
+                return number, content
+            if not content and index + 1 < len(lines) and _looks_like_question_prompt(lines[index + 1]):
+                return number, lines[index + 1]
+            continue
+        # Many real-world question collections omit numbering. Recognize
+        # explicit interrogative/directive prompts without promoting bare
+        # page numbers, profile metadata, post titles or marketing copy.
+        if _looks_like_question_prompt(line):
+            return "0", line
     return None
 
 
@@ -457,10 +494,9 @@ def finalize_question_record(units: tuple[SourceUnit, ...]) -> RecordBoundary | 
     )
     if marker is None:
         return None
-    ordinal = int(marker[0])
     return RecordBoundary(
         record_id=_stable_record_id(units),
-        payload=_record_payload(units, ordinal, "finalized_at_end_of_document"),
+        payload=_record_payload(units, 1, "finalized_at_end_of_document"),
         consumed_unit_count=len(units),
     )
 
@@ -473,7 +509,8 @@ class QuestionBoundaryPolicy:
     stay in the disk spool until one logical record is complete.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, next_ordinal: int = 1) -> None:
+        self._next_ordinal = max(1, int(next_ordinal))
         self._active_record_id: str | None = None
         self._active_start_unit_id: str | None = None
         self._active_unit_count = 0
@@ -593,7 +630,8 @@ class QuestionBoundaryPolicy:
             self._active_record_id = self._page_visual_record_id
             self._active_start_unit_id = self._page_visual_unit_id
             self._active_unit_count = self._page_unit_count - self._page_visual_offset
-            self._active_ordinal = self._page_number
+            self._active_ordinal = self._next_ordinal
+            self._next_ordinal += 1
             self._active_visual_only = True
 
     @property
@@ -617,7 +655,8 @@ class QuestionBoundaryPolicy:
         explicit_visual = self._explicit_visual(unit)
         if text_marker is not None:
             record_id = _stable_record_id((unit,))
-            ordinal = int(text_marker[0]) if text_marker[0].isdigit() else 0
+            ordinal = self._next_ordinal
+            self._next_ordinal += 1
             if self._active_record_id is not None:
                 boundaries = (RecordBoundary(
                     record_id=self._active_record_id,
@@ -644,7 +683,8 @@ class QuestionBoundaryPolicy:
                         },
                         consumed_unit_count=self._active_unit_count,
                     ),)
-                page_ordinal = page or 0
+                page_ordinal = self._next_ordinal
+                self._next_ordinal += 1
                 self._active_record_id = record_id
                 self._active_start_unit_id = unit.unit_id
                 self._active_unit_count = 1
@@ -693,6 +733,7 @@ class QuestionBoundaryPolicy:
 
     def snapshot(self) -> dict[str, Any]:
         return {
+            "next_ordinal": self._next_ordinal,
             "active_record_id": self._active_record_id,
             "active_start_unit_id": self._active_start_unit_id,
             "active_unit_count": self._active_unit_count,
@@ -722,3 +763,8 @@ class QuestionBoundaryPolicy:
         self._page_visual_record_id = state.get("page_visual_record_id")
         self._page_visual_offset = int(state.get("page_visual_offset", 0))
         self._page_visual_valid = bool(state.get("page_visual_valid", False))
+        fallback_next = self._active_ordinal + (1 if self._active_record_id is not None else 0)
+        self._next_ordinal = max(
+            self._next_ordinal,
+            int(state.get("next_ordinal", fallback_next)),
+        )
