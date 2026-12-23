@@ -67,6 +67,7 @@ async def run_record_pipeline(
     publish: RecordPublisher | None = None,
     queue_capacity: int = 2,
     event_callback: Callable[[dict[str, Any]], Any] | None = None,
+    collect_results: bool = True,
 ) -> list[dict[str, Any]]:
     """Run one producer and one handler with bounded in-memory buffering.
 
@@ -155,7 +156,8 @@ async def run_record_pipeline(
                         await emit("record_processing_failed", record_id=task.record_id, component="checkpoint", error_type=type(exc).__name__, error=str(exc))
                         raise
                     await emit("record_checkpoint_committed", record_id=task.record_id, next_unit_index=task.next_unit_index)
-                completed.append(result)
+                if collect_results:
+                    completed.append(result)
                 if publish is not None:
                     try:
                         await _invoke(publish, result)
