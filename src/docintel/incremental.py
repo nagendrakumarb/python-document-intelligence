@@ -14,6 +14,7 @@ from docintel.record_assembler import (
     IncrementalRecordAssembler,
 )
 from docintel.record_checkpoint import RecordCheckpointStore
+from docintel.record_spool import RecordUnitSpool
 from docintel.record_pipeline import (
     RecordHandler,
     RecordPublisher,
@@ -66,9 +67,10 @@ async def run_document_record_pipeline(
             finalizer=finalizer,
         )
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
+    spool = RecordUnitSpool(str(Path(checkpoint_path).expanduser().resolve()) + ".spool/active")
     assembler = IncrementalRecordAssembler.from_pending_state(
         boundary_detector, checkpoint.pending_record, finalizer=finalizer,
-        event_callback=progress_callback,
+        event_callback=progress_callback, spool=spool,
     )
     iterator = iter_document_source_units(
         source_path,
@@ -118,9 +120,10 @@ async def run_pdf_record_pipeline(
 ) -> list[dict[str, Any]]:
     """Progressively extract PDF pages and process complete records."""
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
+    spool = RecordUnitSpool(str(Path(checkpoint_path).expanduser().resolve()) + ".spool/active")
     assembler = IncrementalRecordAssembler.from_pending_state(
         boundary_detector, checkpoint.pending_record, finalizer=finalizer,
-        event_callback=progress_callback,
+        event_callback=progress_callback, spool=spool,
     )
 
     async def producer():
