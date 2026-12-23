@@ -80,7 +80,7 @@ class RecordUnitSpool:
             if not isinstance(payload, dict) or not isinstance(
                 payload.get("extraction"), dict
             ):
-                raise ValueError(f"Malformed source unit spool entry: {path.name}")
+                raise TypeError(f"Malformed source unit spool entry: {path.name}")
             yield SourceUnit(
                 unit_id=str(payload["unit_id"]),
                 index=int(payload["index"]),
