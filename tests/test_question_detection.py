@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from docintel.cross_page_visuals import VisualAssociation
 from docintel.models import (
     ContentBlock,
     DocumentMetadata,
@@ -98,6 +99,40 @@ def test_cross_page_question_keeps_continuation_and_visual_context():
         "source_page": 1,
     }]
     assert [item["location"]["page_number"] for item in payload["source_units"]] == [1, 1, 2]
+
+
+def test_proven_cross_page_fragments_publish_one_composite_and_keep_source_fragments(monkeypatch):
+    from docintel import question_detection
+
+    def reconstructed(first, second):
+        return VisualAssociation(
+            status="reconstructed",
+            confidence=0.96,
+            fragment_ids=(first.fragment_id, second.fragment_id),
+            reason="synthetic verified overlap",
+            composite_base64="Y29tcG9zaXRl",
+            requires_human_review=False,
+        )
+
+    monkeypatch.setattr(question_detection, "associate_visual_fragments", reconstructed)
+    units = (
+        _unit(0, "Question 1: Complete the diagram."),
+        _unit(1, kind="image", asset="fragment-top", page_number=1),
+        _unit(2, kind="image", asset="fragment-bottom", page_number=2),
+        _unit(3, "Question 2: Next item."),
+    )
+    completed = detect_question_boundaries(units)
+    payload = completed[0].payload
+
+    composite = next(image for image in payload["images"] if image["id"].startswith("composite-"))
+    assert composite["data_base64"] == "Y29tcG9zaXRl"
+    assert composite["reconstructed_from"] == ["fragment-top", "fragment-bottom"]
+    assert {image["id"]: image["target"] for image in payload["images"]} == {
+        "fragment-top": "source_fragment",
+        "fragment-bottom": "source_fragment",
+        composite["id"]: "question",
+    }
+    assert any(block["kind"] == "composite" for block in payload["blocks"])
 
 
 def test_keyword_question_headings_without_punctuation_are_recognized():
