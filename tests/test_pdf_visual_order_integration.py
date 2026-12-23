@@ -2,8 +2,8 @@
 
 import asyncio
 import base64
-import json
 import itertools
+import json
 from dataclasses import replace
 from io import BytesIO
 
