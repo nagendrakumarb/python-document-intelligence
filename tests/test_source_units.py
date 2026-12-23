@@ -1322,9 +1322,10 @@ def test_pdf_stream_recovers_original_embedded_image_spanning_pages(tmp_path: Pa
     Image = pytest.importorskip("PIL.Image")
     ImageDraw = pytest.importorskip("PIL.ImageDraw")
     source = tmp_path / "embedded-image-spans-pages.pdf"
-    document = fitz.open()
-    first_page = document.new_page(width=595, height=842)
-    second_page = document.new_page(width=595, height=842)
+    _two_page_pdf(source)
+    document = fitz.open(source)
+    first_page = document[0]
+    second_page = document[1]
 
     image = Image.new("RGB", (500, 900), "white")
     draw = ImageDraw.Draw(image)
@@ -1340,8 +1341,10 @@ def test_pdf_stream_recovers_original_embedded_image_spanning_pages(tmp_path: Pa
     second_page.insert_image(
         fitz.Rect(50, -742, 550, 158), xref=xref
     )
-    document.save(source)
+    output_pdf = tmp_path / "embedded-image-spans-pages-with-content.pdf"
+    document.save(output_pdf)
     document.close()
+    output_pdf.replace(source)
 
     events = []
     units = list(iter_pdf_content_block_units(
@@ -1369,17 +1372,20 @@ def test_pdf_stream_recovers_original_embedded_image_spanning_pages(tmp_path: Pa
 def test_repeated_embedded_image_not_spanning_page_edges_is_not_merged(tmp_path: Path):
     Image = pytest.importorskip("PIL.Image")
     source = tmp_path / "repeated-logo.pdf"
-    document = fitz.open()
-    first_page = document.new_page(width=595, height=842)
-    second_page = document.new_page(width=595, height=842)
+    _two_page_pdf(source)
+    document = fitz.open(source)
+    first_page = document[0]
+    second_page = document[1]
     image_buffer = BytesIO()
     Image.new("RGB", (100, 100), "blue").save(image_buffer, format="PNG")
     xref = first_page.insert_image(
         fitz.Rect(40, 40, 140, 140), stream=image_buffer.getvalue()
     )
     second_page.insert_image(fitz.Rect(40, 40, 140, 140), xref=xref)
-    document.save(source)
+    output_pdf = tmp_path / "repeated-logo-with-content.pdf"
+    document.save(output_pdf)
     document.close()
+    output_pdf.replace(source)
 
     units = list(iter_pdf_content_block_units(
         source, backend=FakePageBackend()
