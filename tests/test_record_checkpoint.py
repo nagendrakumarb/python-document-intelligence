@@ -73,7 +73,9 @@ def test_checkpoint_is_written_as_valid_json_atomically(tmp_path) -> None:
     store = RecordCheckpointStore(checkpoint, source)
     store.commit_record("record-1", ["unit-0"], {"ok": True}, 1)
 
-    assert json.loads(checkpoint.read_text(encoding="utf-8"))["records"][0]["record_id"] == "record-1"
+    assert json.loads(checkpoint.read_text(encoding="utf-8"))["records"] == ["record-1"]
+    assert len(store.records) == 1
+    assert next((checkpoint.with_name(checkpoint.name + ".records")).glob("*.json")).is_file()
     assert not checkpoint.with_name("records.json.tmp").exists()
 
 
@@ -121,3 +123,32 @@ def test_pending_task_is_durable_and_removed_only_after_record_commit(tmp_path) 
     assert after_commit.pending_tasks == ()
     assert after_commit.records[0]["record_id"] == "record-1"
     assert after_commit.completed_units == frozenset()
+
+
+
+def test_legacy_embedded_records_migrate_to_individual_files(tmp_path) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("document", encoding="utf-8")
+    checkpoint = tmp_path / "records.json"
+    from docintel.checkpoint import source_fingerprint
+
+    legacy = {
+        "checkpoint_version": 1,
+        "source": source_fingerprint(source),
+        "completed_units": ["unit-0"],
+        "records": [{
+            "record_id": "legacy-1",
+            "unit_ids": ["unit-0"],
+            "payload": {"text": "previously saved"},
+        }],
+        "pending_tasks": [],
+        "pending_record": None,
+        "next_unit_index": 1,
+    }
+    checkpoint.write_text(json.dumps(legacy), encoding="utf-8")
+
+    restored = RecordCheckpointStore(checkpoint, source)
+
+    assert restored.records[0]["payload"] == {"text": "previously saved"}
+    assert json.loads(checkpoint.read_text(encoding="utf-8"))["checkpoint_version"] == 2
+    assert json.loads(checkpoint.read_text(encoding="utf-8"))["records"] == ["legacy-1"]
