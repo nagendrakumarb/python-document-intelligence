@@ -602,7 +602,8 @@ def iter_pdf_content_block_units(
             yield from previous_units
         if int(current.location["page_number"]) >= start_page:
             yield from _cross_page_visual_units(
-                previous, current, previous_units, current_units, progress_callback
+                source_path, previous, current, previous_units, current_units,
+                progress_callback
             )
         previous = current
         current = _next_or_end(pages)
