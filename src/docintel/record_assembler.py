@@ -115,10 +115,16 @@ class IncrementalRecordAssembler:
                 raise ValueError("Boundary must declare a valid consumed_unit_count.")
             consumed_units = self._pending_units[:consumed]
             del self._pending_units[:consumed]
+            payload_builder = getattr(self._stateful_policy, "build_payload", None)
+            payload = (
+                payload_builder(iter(consumed_units), boundary)
+                if self._stateful_policy is not None and callable(payload_builder)
+                else boundary.payload
+            )
             task = RecordTask(
                 record_id=boundary.record_id,
                 unit_ids=tuple(item.unit_id for item in consumed_units),
-                payload=boundary.payload,
+                payload=payload,
                 next_unit_index=consumed_units[-1].index + 1,
             )
             tasks.append(task)
@@ -146,7 +152,7 @@ class IncrementalRecordAssembler:
             unit_id=unit.unit_id,
             page=unit.location.get("page"),
             source_kind=unit.source_kind,
-            pending_unit_count=len(self._pending_units),
+            pending_unit_count=self.pending_unit_count,
         )
         tasks: list[RecordTask] = []
 

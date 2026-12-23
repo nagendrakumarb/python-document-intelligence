@@ -409,3 +409,20 @@ def test_stateful_question_policy_does_not_promote_unclassified_image(tmp_path):
     )
     assert assembler.add(visual) == ()
     assert assembler.flush() == ()
+
+
+
+def test_stateful_question_policy_builds_records_without_disk_spool():
+    first = _unit(0, "Question 3: First record.")
+    continuation = _unit(1, "A) Yes\\nB) No\\nAnswer: A")
+    following = _unit(2, "Question 4: Following record.")
+    assembler = IncrementalRecordAssembler(QuestionBoundaryPolicy())
+
+    assert assembler.add(first) == ()
+    assert assembler.add(continuation) == ()
+    completed = assembler.add(following)
+
+    assert len(completed) == 1
+    assert completed[0].payload["ordinal"] == 3
+    assert "First record." in completed[0].payload["text"]
+    assert completed[0].unit_ids == (first.unit_id, continuation.unit_id)
