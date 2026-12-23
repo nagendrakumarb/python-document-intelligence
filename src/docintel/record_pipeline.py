@@ -143,7 +143,13 @@ async def run_record_pipeline(
                 await emit("record_handler_completed", record_id=task.record_id)
                 if checkpoint is not None:
                     try:
-                        checkpoint.commit_record(task.record_id, task.unit_ids, result, task.next_unit_index, task.source_spool_directory)
+                        if task.source_spool_directory is None:
+                            checkpoint.commit_record(task.record_id, task.unit_ids, result, task.next_unit_index)
+                        else:
+                            checkpoint.commit_record(
+                                task.record_id, task.unit_ids, result,
+                                task.next_unit_index, task.source_spool_directory
+                            )
                     except Exception as exc:
                         await emit("record_processing_failed", record_id=task.record_id, component="checkpoint", error_type=type(exc).__name__, error=str(exc))
                         raise
