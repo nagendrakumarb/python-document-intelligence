@@ -84,14 +84,7 @@ def _marker_in_text(text: str) -> tuple[str, str] | None:
         match = _QUESTION_START.match(line)
         if match:
             number = match.group("keyword_number") or match.group("number")
-            content = match.group("content").strip()
-            # OCR often turns page labels, initials, isolated digits and short
-            # headings into false "1." question starts. Keep genuinely short
-            # questions when they carry explicit question punctuation; otherwise
-            # require a minimally complete stem before opening a new record.
-            if content and len(content.split()) < 3 and "?" not in content:
-                continue
-            return number, content
+            return number, match.group("content").strip()
     return None
 
 
