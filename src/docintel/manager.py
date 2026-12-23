@@ -592,6 +592,7 @@ class DocumentIntelligenceManager:
                 suffix = ".jpg" if "jpeg" in mime_type or "jpg" in mime_type else ".png"
                 image_path = temporary_root / f"image-{index}{suffix}"
                 engine_name = getattr(ocr_manager.engine, "name", type(ocr_manager.engine).__name__)
+                ocr_succeeded = False
                 try:
                     image_path.write_bytes(base64.b64decode(encoded, validate=True))
                 except (OSError, ValueError) as exc:
@@ -612,7 +613,6 @@ class DocumentIntelligenceManager:
                         updated_blocks.append(block)
                         stopped = True
                         break
-                    ocr_succeeded = False
                     try:
                         enriched, ocr_result = ocr_manager.recognize_block(block, image_path)
                         updated_blocks.append(enriched)
