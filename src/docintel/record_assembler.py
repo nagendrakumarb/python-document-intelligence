@@ -8,9 +8,8 @@ accumulated content is complete and safe to hand to the record handler.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Protocol
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from docintel.checkpoint import extraction_from_dict
 from docintel.record_pipeline import RecordTask
@@ -133,22 +132,29 @@ class IncrementalRecordAssembler:
         )
         tasks: list[RecordTask] = []
 
-        while self._pending_units:
-            boundaries = tuple(
-                self._stateful_policy.feed(unit)
-                if self._stateful_policy is not None
-                else self._boundary_detector(tuple(self._pending_units))
-            )
-            if not boundaries:
+        if self._stateful_policy is not None:
+            boundaries = tuple(self._stateful_policy.feed(unit))
+            if boundaries:
+                tasks.extend(self._tasks_from_boundaries(boundaries))
+            else:
                 self._emit(
                     "record_boundary_not_yet_confirmed",
                     pending_unit_count=len(self._pending_units),
-                    pending_unit_ids=[item.unit_id for item in self._pending_units],
-                    pending_pages=[item.location.get("page") for item in self._pending_units],
                     decision="retained_pending_context",
                 )
-                break
-            tasks.extend(self._tasks_from_boundaries((boundaries[0],)))
+        else:
+            while self._pending_units:
+                boundaries = tuple(self._boundary_detector(tuple(self._pending_units)))
+                if not boundaries:
+                    self._emit(
+                        "record_boundary_not_yet_confirmed",
+                        pending_unit_count=len(self._pending_units),
+                        pending_unit_ids=[item.unit_id for item in self._pending_units],
+                        pending_pages=[item.location.get("page") for item in self._pending_units],
+                        decision="retained_pending_context",
+                    )
+                    break
+                tasks.extend(self._tasks_from_boundaries((boundaries[0],)))
         return tuple(tasks)
 
     def flush(self) -> tuple[RecordTask, ...]:
@@ -160,7 +166,7 @@ class IncrementalRecordAssembler:
         """
         if not self._pending_units:
             return ()
-        if self._finalizer is None:
+        if self._finalizer is None and self._stateful_policy is None:
             self._emit(
                 "record_finalizer_deferred",
                 pending_unit_count=len(self._pending_units),
