@@ -1343,8 +1343,9 @@ def test_pdf_stream_recovers_original_embedded_image_spanning_pages(tmp_path: Pa
     document.save(source)
     document.close()
 
+    events = []
     units = list(iter_pdf_content_block_units(
-        source, backend=FakePageBackend()
+        source, backend=FakePageBackend(), progress_callback=events.append
     ))
 
     recovered = [
@@ -1358,6 +1359,11 @@ def test_pdf_stream_recovers_original_embedded_image_spanning_pages(tmp_path: Pa
     assert block.attributes["source_pages"] == [1, 2]
     assert block.attributes["requires_human_review"] is False
     assert recovered[0].extraction.images[0]["data_base64"]
+    assert any(
+        event.get("stage") == "cross_page_visual_reconstructed"
+        and event.get("source_xref") == xref
+        for event in events
+    )
 
 
 def test_repeated_embedded_image_not_spanning_page_edges_is_not_merged(tmp_path: Path):
