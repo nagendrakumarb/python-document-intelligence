@@ -23,6 +23,11 @@ from docintel.models import (
 
 PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
 
+# Reserve a wide, deterministic index range for each PDF page. Content-block
+# counts are unbounded in practice; the previous 1,000-block spacing could
+# place a boundary association before the final block of the preceding page.
+PDF_PAGE_INDEX_STRIDE = 1 << 32
+
 
 @dataclass(frozen=True, slots=True)
 class SourceUnit:
@@ -177,7 +182,7 @@ def _pdf_page_content_units(
             })
         return [SourceUnit(
             unit_id=page_unit.unit_id,
-            index=page_unit.index * 1_000_000,
+            index=page_unit.index * PDF_PAGE_INDEX_STRIDE,
             source_kind=page_unit.source_kind,
             location=page_unit.location,
             extraction=extraction,
@@ -254,7 +259,7 @@ def _pdf_page_content_units(
             })
         units.append(SourceUnit(
             unit_id=f"{page_unit.unit_id}:block:{block_index}",
-            index=(page_unit.index * 1_000_000) + (block_index * 1_000),
+            index=(page_unit.index * PDF_PAGE_INDEX_STRIDE) + block_index,
             source_kind="pdf_content_block",
             location={
                 **page_unit.location,
@@ -393,7 +398,7 @@ def _shared_pdf_image_xref_units(
             )
             results.append(SourceUnit(
                 unit_id=block_id,
-                index=second_page.index * 1_000_000 - len(results) - 1,
+                index=second_page.index * PDF_PAGE_INDEX_STRIDE - len(results) - 1,
                 source_kind="cross_page_visual_composite",
                 location={
                     "page_number": second_number,
@@ -424,7 +429,7 @@ def _order_cross_page_units(units: list[SourceUnit], second_page: SourceUnit) ->
     indices; assigning one fixed boundary index makes the second association
     fail the ordering check.
     """
-    first_index = second_page.index * 1_000_000 - len(units) - 1
+    first_index = second_page.index * PDF_PAGE_INDEX_STRIDE - len(units) - 1
     return [
         replace(unit, index=first_index + offset)
         for offset, unit in enumerate(units)
@@ -554,7 +559,7 @@ def _cross_page_visual_units(
             metadata = first_unit.extraction.metadata
             associations.append(SourceUnit(
                 unit_id=block_id,
-                index=second_page.index * 1_000_000 - 1,
+                index=second_page.index * PDF_PAGE_INDEX_STRIDE - 1,
                 source_kind="cross_page_visual_composite" if reconstructed
                 else "cross_page_visual_review",
                 location={

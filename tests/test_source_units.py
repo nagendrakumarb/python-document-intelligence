@@ -1397,3 +1397,66 @@ def test_repeated_embedded_image_not_spanning_page_edges_is_not_merged(tmp_path:
         for unit in units
     )
 
+
+
+def test_pdf_source_unit_indices_remain_ordered_after_more_than_one_thousand_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+):
+    import docintel.source_units as source_units
+
+    source = tmp_path / "many-blocks.pdf"
+    document = fitz.open()
+    document.new_page()
+    document.new_page()
+    document.save(source)
+    document.close()
+
+    metadata = metadata_for(source)
+    first_page_blocks = tuple(
+        ContentBlock(
+            block_id=f"page-1-block-{index}",
+            sequence=index,
+            kind="text",
+            source=SourceLocation(page_number=1),
+            text=f"Content block {index}",
+        )
+        for index in range(1_002)
+    )
+    second_page_block = ContentBlock(
+        block_id="page-2-block-0",
+        sequence=0,
+        kind="text",
+        source=SourceLocation(page_number=2),
+        text="Second page",
+    )
+
+    class ManyBlockBackend:
+        def extract_page(self, path, page_number):
+            blocks = first_page_blocks if page_number == 1 else (second_page_block,)
+            return ExtractionResult(
+                metadata=metadata,
+                content_type="pdf",
+                blocks=blocks,
+                engine="fixture",
+            )
+
+    def boundary_units(
+        source_path, first_page, second_page, first_units, second_units,
+        progress_callback=None,
+    ):
+        return source_units._order_cross_page_units(
+            [_unit("boundary-visual-1", 0), _unit("boundary-visual-2", 1)],
+            second_page,
+        )
+
+    monkeypatch.setattr(source_units, "_cross_page_visual_units", boundary_units)
+    units = list(iter_pdf_content_block_units(source, backend=ManyBlockBackend()))
+
+    indices = [unit.index for unit in units]
+    assert len(units) == 1_005
+    assert all(current > previous for previous, current in zip(indices, indices[1:]))
+    ids = [unit.unit_id for unit in units]
+    assert ids[0] == "pdf:1:block:0"
+    assert ids[1_001] == "pdf:1:block:1001"
+    assert ids[1_002:1_004] == ["boundary-visual-1", "boundary-visual-2"]
+    assert ids[-1] == "pdf:2:block:0"
