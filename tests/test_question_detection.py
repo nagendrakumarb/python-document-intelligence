@@ -464,7 +464,7 @@ def test_stateful_question_policy_restores_compact_state_and_finalizes_trailing_
     final = restored.flush()
 
     assert len(final) == 1
-    assert final[0].payload["ordinal"] == 7
+    assert final[0].payload["ordinal"] == 1
     assert "Continuation on page two." in final[0].payload["text"]
     assert final[0].unit_ids == (first.unit_id, second.unit_id)
 
@@ -495,7 +495,7 @@ def test_stateful_question_policy_builds_records_without_disk_spool():
     completed = assembler.add(following)
 
     assert len(completed) == 1
-    assert completed[0].payload["ordinal"] == 3
+    assert completed[0].payload["ordinal"] == 1
     assert "First record." in completed[0].payload["text"]
     assert completed[0].unit_ids == (first.unit_id, continuation.unit_id)
 
@@ -520,3 +520,52 @@ def test_stateful_question_policy_keeps_unlabelled_visual_continuations_across_p
         "puzzle-page-one", "puzzle-page-two"
     ]
     assert completed[0].unit_ids == (first_visual.unit_id, second_visual.unit_id)
+
+
+
+def test_bare_social_post_labels_do_not_create_questions_but_prompts_do():
+    units = (
+        _unit(0, "55.\nNUMBER\nTHAN\nGREATER"),
+        _unit(1, "Olawale Kolawole Following IT Professional Management IT Service 22h"),
+        _unit(2, "How our silk dress is made_Did you know?"),
+        _unit(3, "What number did you come up with?"),
+        _unit(4, "A) 55\nB) 267"),
+        _unit(5, "Who falls off first?"),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    assert completed[0].payload["ordinal"] == 1
+    assert "What number did you come up with?" in completed[0].payload["text"]
+    assert "Olawale Kolawole" not in completed[0].payload["text"]
+    assert "How our silk dress is made" not in completed[0].payload["text"]
+
+
+def test_unnumbered_question_prompts_are_detected():
+    units = (
+        _unit(0, "Who falls off first?"),
+        _unit(1, "Can you find the missing number?"),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    assert completed[0].payload["ordinal"] == 1
+    assert "Who falls off first?" in completed[0].payload["text"]
+
+
+def test_stateful_question_ordinals_are_sequential_not_copied_from_source_labels():
+    units = (
+        _unit(0, "Q1 What is the first answer?"),
+        _unit(1, "Q1 What is the second answer?"),
+        _unit(2, "Question 1: What is the third answer?"),
+    )
+    assembler = IncrementalRecordAssembler(QuestionBoundaryPolicy())
+
+    emitted = []
+    for unit in units:
+        emitted.extend(assembler.add(unit))
+    emitted.extend(assembler.flush())
+
+    assert [record.payload["ordinal"] for record in emitted] == [1, 2, 3]
