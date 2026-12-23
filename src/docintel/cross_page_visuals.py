@@ -84,8 +84,8 @@ def _page_edge_candidate(
     origin = (first.coordinate_origin or second.coordinate_origin or "").upper()
     if "BOTTOMLEFT" in origin or "BOTTOM_LEFT" in origin:
         # Docling bottom-left coordinates: the lower edge has a small y value.
-        first_edge = first.bounding_box[1] / first.page_height
-        second_edge = second.bounding_box[3] / second.page_height
+        first_edge = first.bounding_box[3] / first.page_height
+        second_edge = second.bounding_box[1] / second.page_height
         return first_edge <= edge_fraction and second_edge >= 1.0 - edge_fraction
     # Top-left coordinates: the lower edge has a large y value.
     first_edge = first.bounding_box[3] / first.page_height
