@@ -110,8 +110,9 @@ async def run_record_pipeline(
                     "unit_ids": list(task.unit_ids),
                     "payload": task.payload,
                     "next_unit_index": task.next_unit_index,
-                    "source_spool_directory": task.source_spool_directory,
                 }
+                if task.source_spool_directory is not None:
+                    task_data["source_spool_directory"] = task.source_spool_directory
                 if checkpoint is not None and not checkpoint.enqueue_task(task_data):
                     await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
                     continue
