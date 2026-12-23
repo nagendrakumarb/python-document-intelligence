@@ -329,8 +329,8 @@ async def iter_pdf_record_tasks(
                     "detail": f"Page {page_number}: checkpoint could not be saved: {type(exc).__name__}: {exc}",
                 })
                 raise
-        pending = tuple(assembler.pending_units)
-        pending_count = len(pending)
+        pending_count = assembler.pending_unit_count
+        pending_ids = list(assembler.pending_unit_ids)
         if record_count and pending_count:
             outcome = "records_emitted_and_context_retained"
             explanation = "Complete record(s) were emitted; additional source context remains pending across units."
@@ -350,7 +350,7 @@ async def iter_pdf_record_tasks(
             "outcome": outcome,
             "records_emitted": record_count,
             "pending_unit_count": pending_count,
-            "pending_unit_ids": [unit.unit_id for unit in pending],
+            "pending_unit_ids": pending_ids,
             "detail": f"Page {page_number}: {explanation}",
         })
         report({
@@ -416,7 +416,7 @@ async def iter_pdf_record_tasks(
         })
         tasks = assembler.add(unit)
         current_page_records += len(tasks)
-        pending_count = len(assembler.pending_units)
+        pending_count = assembler.pending_unit_count
         if tasks:
             detail = (
                 f"Page {page_number}: detector confirmed {len(tasks)} complete record(s); "
