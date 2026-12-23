@@ -224,7 +224,7 @@ def _stable_record_id(units: tuple[SourceUnit, ...]) -> str:
 
 
 
-def _reconstruct_cross_page_visuals(units, images, blocks) -> None:
+def _reconstruct_cross_page_visuals(units, images, blocks, visual_ids) -> None:
     """Append geometrically proven composites while retaining original fragments."""
     block_by_asset = {}
     for unit in units:
@@ -309,6 +309,7 @@ def _reconstruct_cross_page_visuals(units, images, blocks) -> None:
                 image_id = str(image.get("id") or image.get("asset_id") or "")
                 if image_id in association.fragment_ids:
                     image["target"] = "source_fragment"
+            visual_ids.append(composite_id)
             blocks.append({
                 "block_id": composite_id,
                 "kind": "composite",
@@ -369,7 +370,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
                     "target": "question",
                 })
 
-    _reconstruct_cross_page_visuals(units, images, blocks)
+    _reconstruct_cross_page_visuals(units, images, blocks, visual_ids)
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
     options = [line for line in lines if _OPTION_LINE.match(line)]
