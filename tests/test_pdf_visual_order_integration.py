@@ -172,3 +172,40 @@ def test_legacy_boundary_collision_reports_exact_indices(tmp_path):
     assert "'expected_min_index': 1000000" in str(error.value)
     assert reviews[0].unit_id in str(error.value)
     assert reviews[1].unit_id in str(error.value)
+
+
+
+def test_resume_predecessor_page_is_reported_as_context_not_new_progress(tmp_path):
+    source = tmp_path / "visual-context.pdf"
+    make_pdf(source)
+    events = []
+
+    list(iter_pdf_content_block_units(
+        source,
+        backend=PdfImageBackend(),
+        start_page=2,
+        progress_callback=events.append,
+    ))
+
+    assert any(
+        event.get("stage") == "source_page_context_started"
+        and event.get("context_page") == 1
+        and event.get("context_only") is True
+        and event.get("completed") == 1
+        for event in events
+    )
+    assert any(
+        event.get("stage") == "source_page_context_completed"
+        and event.get("context_page") == 1
+        for event in events
+    )
+    assert any(
+        event.get("stage") == "source_unit_started"
+        and event.get("page_number") == 2
+        for event in events
+    )
+    assert not any(
+        event.get("stage") == "source_unit_started"
+        and event.get("page_number") == 1
+        for event in events
+    )
