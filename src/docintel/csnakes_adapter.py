@@ -170,14 +170,17 @@ def extract_questions_jsonl_with_progress(
     def handle(task: Any) -> dict[str, Any]:
         return {"record_id": task.record_id, **task.payload}
 
+    completed_this_run = [0]
+
     def publish(record: dict[str, Any]) -> None:
+        completed_this_run[0] += 1
         write_event({"event": "record_completed", "record": record})
 
     try:
         from docintel.record_checkpoint import RecordCheckpointStore
 
         restored_checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
-        for saved in restored_checkpoint.records:
+        for saved in restored_checkpoint.iter_records():
             restored_record = {
                 "record_id": saved["record_id"],
                 **saved["payload"],
@@ -188,13 +191,14 @@ def extract_questions_jsonl_with_progress(
                 "restored": True,
             })
 
-        records = asyncio.run(
+        asyncio.run(
             run_document_question_pipeline(
                 source_path,
                 checkpoint_path,
                 handle,
                 publish=publish,
                 progress_callback=report,
+                collect_results=False,
             )
         )
         completed_total = len(RecordCheckpointStore(checkpoint_path, source_path).records)
@@ -202,7 +206,7 @@ def extract_questions_jsonl_with_progress(
             {
                 "success": True,
                 "bridge_version": BRIDGE_VERSION,
-                "completed_this_run": len(records),
+                "completed_this_run": completed_this_run[0],
                 "completed_total": completed_total,
             },
             ensure_ascii=False,
