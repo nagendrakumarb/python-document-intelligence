@@ -1318,3 +1318,69 @@ def test_pdf_visual_stream_reloads_predecessor_context_on_resume(tmp_path: Path)
     assert [1, 2] in review_pairs
     assert [2, 3] in review_pairs
 
+def test_pdf_stream_recovers_original_embedded_image_spanning_pages(tmp_path: Path):
+    Image = pytest.importorskip("PIL.Image")
+    ImageDraw = pytest.importorskip("PIL.ImageDraw")
+    source = tmp_path / "embedded-image-spans-pages.pdf"
+    document = fitz.open()
+    first_page = document.new_page(width=595, height=842)
+    second_page = document.new_page(width=595, height=842)
+
+    image = Image.new("RGB", (500, 900), "white")
+    draw = ImageDraw.Draw(image)
+    for y in range(0, 900, 25):
+        draw.line((0, y, 500, (y * 7) % 500), fill=(20, 30, 180), width=3)
+    image_buffer = BytesIO()
+    image.save(image_buffer, format="PNG")
+    image_bytes = image_buffer.getvalue()
+
+    xref = first_page.insert_image(
+        fitz.Rect(50, 100, 550, 1000), stream=image_bytes
+    )
+    second_page.insert_image(
+        fitz.Rect(50, -742, 550, 158), xref=xref
+    )
+    document.save(source)
+    document.close()
+
+    units = list(iter_pdf_content_block_units(
+        source, backend=FakePageBackend()
+    ))
+
+    recovered = [
+        unit for unit in units
+        if unit.source_kind == "cross_page_visual_composite"
+    ]
+    assert len(recovered) == 1
+    block = recovered[0].extraction.blocks[0]
+    assert block.attributes["reconstruction_method"] == "shared_pdf_image_xref"
+    assert block.attributes["source_xref"] == xref
+    assert block.attributes["source_pages"] == [1, 2]
+    assert block.attributes["requires_human_review"] is False
+    assert recovered[0].extraction.images[0]["data_base64"]
+
+
+def test_repeated_embedded_image_not_spanning_page_edges_is_not_merged(tmp_path: Path):
+    Image = pytest.importorskip("PIL.Image")
+    source = tmp_path / "repeated-logo.pdf"
+    document = fitz.open()
+    first_page = document.new_page(width=595, height=842)
+    second_page = document.new_page(width=595, height=842)
+    image_buffer = BytesIO()
+    Image.new("RGB", (100, 100), "blue").save(image_buffer, format="PNG")
+    xref = first_page.insert_image(
+        fitz.Rect(40, 40, 140, 140), stream=image_buffer.getvalue()
+    )
+    second_page.insert_image(fitz.Rect(40, 40, 140, 140), xref=xref)
+    document.save(source)
+    document.close()
+
+    units = list(iter_pdf_content_block_units(
+        source, backend=FakePageBackend()
+    ))
+
+    assert not any(
+        unit.source_kind == "cross_page_visual_composite"
+        for unit in units
+    )
+
