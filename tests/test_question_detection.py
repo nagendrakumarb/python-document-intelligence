@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+from dataclasses import replace
+
 from docintel.cross_page_visuals import VisualAssociation
 from docintel.models import (
     ContentBlock,
@@ -120,6 +123,21 @@ def test_proven_cross_page_fragments_publish_one_composite_and_keep_source_fragm
         _unit(1, kind="image", asset="fragment-top", page_number=1),
         _unit(2, kind="image", asset="fragment-bottom", page_number=2),
         _unit(3, "Question 2: Next item."),
+    )
+    units = tuple(
+        replace(
+            unit,
+            extraction=replace(
+                unit.extraction,
+                images=({
+                    "id": unit.extraction.images[0]["id"],
+                    "data_base64": base64.b64encode(
+                        str(unit.extraction.images[0]["id"]).encode()
+                    ).decode("ascii"),
+                },),
+            ),
+        ) if unit.extraction.images else unit
+        for unit in units
     )
     completed = detect_question_boundaries(units)
     payload = completed[0].payload
