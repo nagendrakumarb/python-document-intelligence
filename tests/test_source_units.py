@@ -17,6 +17,7 @@ from docintel.models import (
 )
 from docintel.record_assembler import IncrementalRecordAssembler, RecordBoundary
 from docintel.record_checkpoint import RecordCheckpointStore
+from docintel.record_spool import RecordUnitSpool
 from docintel.source_units import (
     SourceUnit,
     iter_csv_row_units,
@@ -988,3 +989,80 @@ def test_stateful_boundary_policy_finish_can_finalize_without_legacy_finalizer()
 
     assert len(tasks) == 1
     assert tasks[0].record_id == "final-stateful"
+
+
+
+def test_spooled_stateful_assembler_restores_without_loading_pending_payloads(tmp_path: Path):
+    class Policy:
+        def __init__(self):
+            self.seen = 0
+
+        def feed(self, unit):
+            self.seen += 1
+            if self.seen == 2:
+                return (RecordBoundary("spooled-record", {"record_units": 2}, 2),)
+            return ()
+
+        def finish(self):
+            return None
+
+        def snapshot(self):
+            return {"seen": self.seen}
+
+        def restore(self, state):
+            self.seen = state["seen"]
+
+    spool = RecordUnitSpool(tmp_path / "record-spool" / "active")
+    first_policy = Policy()
+    assembler = IncrementalRecordAssembler(first_policy, spool=spool)
+    assert assembler.add(_unit("spooled:1", 0)) == ()
+    pending = assembler.pending_state()
+
+    assert pending["units"] == []
+    assert len(pending["spooled_unit_refs"]) == 1
+    assert len(list(spool.iter_units())) == 1
+
+    restored_spool = RecordUnitSpool(pending["spool_directory"])
+    restored_policy = Policy()
+    restored = IncrementalRecordAssembler.from_pending_state(
+        restored_policy, pending, spool=restored_spool
+    )
+    tasks = restored.add(_unit("spooled:2", 1))
+
+    assert len(tasks) == 1
+    task = tasks[0]
+    assert task.record_id == "spooled-record"
+    assert task.unit_ids == ("spooled:1", "spooled:2")
+    assert task.source_spool_directory == str(spool.directory)
+    assert [unit.unit_id for unit in RecordUnitSpool(task.source_spool_directory).iter_units()] == [
+        "spooled:1",
+        "spooled:2",
+    ]
+    assert restored.pending_state()["spooled_unit_refs"] == []
+
+
+def test_record_commit_clears_only_its_spool_after_durable_checkpoint(tmp_path: Path):
+    source = tmp_path / "source.txt"
+    source.write_text("source", encoding="utf-8")
+    spool = RecordUnitSpool(tmp_path / "record-spool" / "record-one")
+    spool.append(_unit("spooled:one", 0))
+    checkpoint = RecordCheckpointStore(tmp_path / "progress.json", source)
+
+    checkpoint.enqueue_task({
+        "record_id": "record-one",
+        "unit_ids": ["spooled:one"],
+        "payload": {"text": "one"},
+        "next_unit_index": 1,
+        "source_spool_directory": str(spool.directory),
+    })
+    checkpoint.commit_record(
+        "record-one",
+        ["spooled:one"],
+        {"accepted": True},
+        1,
+        str(spool.directory),
+    )
+
+    assert len(spool) == 0
+    assert checkpoint.pending_tasks == ()
+    assert checkpoint.records[0]["payload"] == {"accepted": True}
