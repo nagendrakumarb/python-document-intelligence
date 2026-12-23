@@ -450,22 +450,9 @@ def _cross_page_visual_units(
         for second_unit, second_block, second_asset in second_visuals:
             first_box = first_unit.location.get("bounding_box")
             second_box = second_unit.location.get("bounding_box")
-            # Reject clearly incompatible horizontal placements before expensive
-            # feature matching. Missing geometry is retained as a review candidate.
-            if first_box and second_box:
-                first_width = max(0.0, float(first_box[2]) - float(first_box[0]))
-                second_width = max(0.0, float(second_box[2]) - float(second_box[0]))
-                page_width_a = float(first_page.location.get("page_width") or 0)
-                page_width_b = float(second_page.location.get("page_width") or 0)
-                if page_width_a and page_width_b:
-                    center_a = ((first_box[0] + first_box[2]) / 2) / page_width_a
-                    center_b = ((second_box[0] + second_box[2]) / 2) / page_width_b
-                    if abs(center_a - center_b) > 0.12:
-                        continue
-                    if first_width and second_width and abs(
-                        first_width / page_width_a - second_width / page_width_b
-                    ) > 0.18:
-                        continue
+            # Do not discard candidates merely because margins or crop widths
+            # differ. Feature registration handles scale/translation; uncertain
+            # geometry is surfaced for review instead of silently rejected.
             fragment_a = VisualFragment(
                 fragment_id=f"p{first_number}:{first_block.block_id}",
                 page_number=first_number,
