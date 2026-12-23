@@ -14,6 +14,7 @@ from typing import Any, Protocol
 from docintel.checkpoint import extraction_from_dict
 from docintel.record_pipeline import RecordTask
 from docintel.source_units import SourceUnit
+from docintel.record_spool import RecordUnitSpool
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +59,7 @@ class IncrementalRecordAssembler:
         pending_units: tuple[SourceUnit, ...] = (),
         next_unit_index: int = 0,
         event_callback: Callable[[dict[str, Any]], Any] | None = None,
+        spool: RecordUnitSpool | None = None,
     ) -> None:
         self._boundary_detector = boundary_detector
         self._stateful_policy = (
@@ -70,6 +72,8 @@ class IncrementalRecordAssembler:
         self._pending_units = list(pending_units)
         self._next_unit_index = next_unit_index
         self._event_callback = event_callback
+        self._spool = spool
+        self._pending_refs: list[tuple[str, int]] = []
 
     def _emit(self, stage: str, **details: Any) -> None:
         if self._event_callback is None:
