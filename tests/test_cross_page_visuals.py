@@ -169,3 +169,37 @@ def test_rotated_page_fragments_use_feature_geometry_after_edge_check():
     assert result.status == "reconstructed"
     assert result.composite_base64
 
+def test_bottom_left_coordinates_detect_opposing_page_edges():
+    Image = pytest.importorskip("PIL.Image")
+    ImageDraw = pytest.importorskip("PIL.ImageDraw")
+    pytest.importorskip("cv2")
+    import random
+
+    rng = random.Random(20261226)
+    source = Image.new("RGB", (640, 900), "white")
+    draw = ImageDraw.Draw(source)
+    for _ in range(220):
+        x, y = rng.randrange(640), rng.randrange(900)
+        radius = rng.randrange(3, 14)
+        draw.ellipse(
+            (x-radius, y-radius, x+radius, y+radius),
+            fill=tuple(rng.randrange(220) for _ in range(3)),
+        )
+    left_image = source.crop((0, 0, 640, 560))
+    right_image = source.crop((0, 340, 640, 900))
+    first, second = _fragments(left_image, right_image)
+    first = replace(
+        first,
+        bounding_box=(80, 600, 520, 5),
+        coordinate_origin="BOTTOMLEFT",
+    )
+    second = replace(
+        second,
+        bounding_box=(80, 795, 520, 200),
+        coordinate_origin="BOTTOMLEFT",
+    )
+
+    result = associate_visual_fragments(first, second)
+
+    assert result.status == "reconstructed"
+
