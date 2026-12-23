@@ -612,9 +612,11 @@ class DocumentIntelligenceManager:
                         updated_blocks.append(block)
                         stopped = True
                         break
+                    ocr_succeeded = False
                     try:
                         enriched, ocr_result = ocr_manager.recognize_block(block, image_path)
                         updated_blocks.append(enriched)
+                        ocr_succeeded = True
                         report(
                             "ocr_attempt_completed", completed + 1, total,
                             f"Block {block.block_id}: {ocr_result.engine} returned {len(ocr_result.observations)} text observation(s).",
@@ -629,7 +631,8 @@ class DocumentIntelligenceManager:
                             f"Block {block.block_id}: {type(exc).__name__}: {exc}",
                         )
                 completed += 1
-                completed_ocr_ids.add(block.block_id)
+                if ocr_succeeded:
+                    completed_ocr_ids.add(block.block_id)
                 if checkpoint_path is not None:
                     current = replace(extraction, blocks=tuple(
                         updated_blocks + list(extraction.blocks[index + 1:])
