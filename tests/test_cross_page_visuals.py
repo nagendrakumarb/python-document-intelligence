@@ -1,0 +1,112 @@
+"""Regression tests for cross-page visual fragment association."""
+import base64
+from io import BytesIO
+
+import pytest
+
+from docintel.cross_page_visuals import (
+    VisualFragment,
+    associate_visual_fragments,
+)
+
+
+def _png_bytes(image):
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return base64.b64encode(output.getvalue()).decode("ascii")
+
+
+def _fragments(first_image, second_image):
+    return (
+        VisualFragment(
+            "page-1-figure", 1, _png_bytes(first_image),
+            bounding_box=(80, 90, 520, 760), page_width=600, page_height=800,
+        ),
+        VisualFragment(
+            "page-2-figure", 2, _png_bytes(second_image),
+            bounding_box=(80, 35, 520, 710), page_width=600, page_height=800,
+        ),
+    )
+
+
+def test_cross_page_overlapping_visual_fragments_reconstruct_with_provenance():
+    Image = pytest.importorskip("PIL.Image")
+    ImageDraw = pytest.importorskip("PIL.ImageDraw")
+    pytest.importorskip("cv2")
+    import random
+
+    randomizer = random.Random(20261223)
+    source = Image.new("RGB", (640, 900), "white")
+    draw = ImageDraw.Draw(source)
+    for _ in range(180):
+        x = randomizer.randrange(0, 640)
+        y = randomizer.randrange(0, 900)
+        radius = randomizer.randrange(3, 16)
+        color = tuple(randomizer.randrange(0, 220) for _ in range(3))
+        draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=color)
+    for y in range(0, 900, 45):
+        draw.line((0, y, 640, (y * 7) % 900), fill="black", width=2)
+
+    first = source.crop((0, 0, 640, 560))
+    second = source.crop((0, 340, 640, 900))
+    left, right = _fragments(first, second)
+
+    result = associate_visual_fragments(left, right)
+
+    assert result.status == "reconstructed"
+    assert result.composite_base64
+    assert result.fragment_ids == ("page-1-figure", "page-2-figure")
+    assert result.evidence["inliers"] >= 8
+    assert result.confidence > 0.0
+
+
+def test_adjacent_unrelated_visuals_are_never_automatically_merged():
+    Image = pytest.importorskip("PIL.Image")
+    pytest.importorskip("cv2")
+    import random
+
+    rng_a = random.Random(11)
+    rng_b = random.Random(29)
+    first = Image.frombytes(
+        "RGB", (420, 500),
+        bytes(rng_a.randrange(256) for _ in range(420 * 500 * 3)),
+    )
+    second = Image.frombytes(
+        "RGB", (420, 500),
+        bytes(rng_b.randrange(256) for _ in range(420 * 500 * 3)),
+    )
+    left, right = _fragments(first, second)
+
+    result = associate_visual_fragments(left, right)
+
+    assert result.status != "reconstructed"
+    assert result.composite_base64 is None
+    assert result.requires_human_review is True
+
+
+def test_nonconsecutive_pages_are_not_associated():
+    Image = pytest.importorskip("PIL.Image")
+    first = VisualFragment("one", 1, _png_bytes(Image.new("RGB", (10, 10), "white")))
+    second = VisualFragment("three", 3, _png_bytes(Image.new("RGB", (10, 10), "white")))
+
+    result = associate_visual_fragments(first, second)
+
+    assert result.status == "unrelated"
+    assert result.requires_human_review is False
+
+
+def test_fragments_outside_opposing_page_edges_are_not_associated():
+    Image = pytest.importorskip("PIL.Image")
+    first = VisualFragment(
+        "one", 1, _png_bytes(Image.new("RGB", (20, 20), "white")),
+        bounding_box=(20, 20, 100, 100), page_width=600, page_height=800,
+    )
+    second = VisualFragment(
+        "two", 2, _png_bytes(Image.new("RGB", (20, 20), "white")),
+        bounding_box=(20, 250, 100, 350), page_width=600, page_height=800,
+    )
+
+    result = associate_visual_fragments(first, second)
+
+    assert result.status == "unrelated"
+    assert result.composite_base64 is None
