@@ -450,16 +450,23 @@ def _cross_page_visual_units(
     first_visuals: list[tuple[SourceUnit, ContentBlock, dict[str, Any]]] = []
     second_visuals: list[tuple[SourceUnit, ContentBlock, dict[str, Any]]] = []
     for units, target in ((first_units, first_visuals), (second_units, second_visuals)):
+        # Docling may repeat the same picture block through related text
+        # references. They are one visual fragment, not distinct candidates.
+        seen_fragments: set[tuple[str, str]] = set()
         for unit in units:
             for block in unit.extraction.blocks:
                 if block.kind not in {"image", "visual"}:
                     continue
                 asset_id = block.asset_id or block.block_id
+                identity = (block.block_id, str(asset_id))
+                if identity in seen_fragments:
+                    continue
                 asset = next(
                     (item for item in unit.extraction.images if item.get("id") == asset_id),
                     None,
                 )
                 if asset and asset.get("data_base64"):
+                    seen_fragments.add(identity)
                     target.append((unit, block, asset))
     associations: list[SourceUnit] = []
     metadata = (
@@ -772,6 +779,16 @@ async def iter_pdf_record_tasks(
         if unit is None:
             break
         page_number = int(unit.location.get("page_number", 1))
+        if f"pdf:{page_number}" in completed_unit_ids:
+            report({
+                "stage": "source_page_skipped_checkpoint_complete",
+                "page": page_number,
+                "detail": (
+                    f"Page {page_number}: skipped because its source-unit checkpoint "
+                    "is already complete; records and associations were not replayed."
+                ),
+            })
+            continue
         if current_page is not None and page_number != current_page:
             await save_page(current_page, int(page_index), current_page_records)
             current_page_records = 0
