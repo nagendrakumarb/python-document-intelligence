@@ -17,8 +17,8 @@ from docintel.models import (
     ContentBlock,
     ExtractedText,
     ExtractionResult,
-    metadata_for,
     SourceLocation,
+    metadata_for,
 )
 
 PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
