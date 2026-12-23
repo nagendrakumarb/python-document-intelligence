@@ -154,20 +154,35 @@ class IncrementalRecordAssembler:
             boundaries = tuple(self._stateful_policy.feed(unit))
             if boundaries:
                 if self._spool is not None:
-                    if len(boundaries) != 1 or boundaries[0].consumed_unit_count != len(self._pending_refs):
-                        raise ValueError("A spooled policy must close the complete active record.")
-                    refs = tuple(self._pending_refs)
+                    if len(boundaries) != 1:
+                        raise ValueError("A spooled policy may emit one boundary per source unit.")
                     boundary = boundaries[0]
+                    consumed = boundary.consumed_unit_count
+                    if not isinstance(consumed, int) or not 1 <= consumed <= len(self._pending_refs):
+                        raise ValueError("A spooled boundary must consume a valid prefix of active units.")
+                    refs = tuple(self._pending_refs[:consumed])
+                    remaining_refs = tuple(self._pending_refs[consumed:])
+                    record_spool = self._spool
+                    next_spool = RecordUnitSpool(
+                        record_spool.directory.parent / f"active-{self._next_unit_index}"
+                    )
+                    if remaining_refs:
+                        record_spool.move_units(remaining_refs, next_spool)
                     tasks.append(RecordTask(
                         record_id=boundary.record_id,
                         unit_ids=tuple(item[0] for item in refs),
                         payload=boundary.payload,
                         next_unit_index=refs[-1][1] + 1,
-                        source_spool_directory=str(self._spool.directory),
+                        source_spool_directory=str(record_spool.directory),
                     ))
-                    self._pending_refs.clear()
-                    self._spool = RecordUnitSpool(
-                        self._spool.directory.parent / f"active-{self._next_unit_index}"
+                    self._pending_refs = list(remaining_refs)
+                    self._spool = next_spool
+                    self._emit(
+                        "record_boundary_emitted",
+                        record_id=boundary.record_id,
+                        unit_ids=[item[0] for item in refs],
+                        consumed_unit_count=consumed,
+                        retained_lookahead_count=len(remaining_refs),
                     )
                 else:
                     tasks.extend(self._tasks_from_boundaries(boundaries))
