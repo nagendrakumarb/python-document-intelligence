@@ -286,6 +286,21 @@ def test_explicitly_decorative_visual_is_not_emitted_as_a_question():
 
 
 
+def test_decorative_visual_inside_question_is_excluded_from_review_payload():
+    units = (
+        _unit(0, "Question 1: Select the correct answer."),
+        _unit(1, kind="image", asset="header-logo", attributes={"role": "header_logo"}),
+        _unit(2, "A) First\nB) Second"),
+        _unit(3, "Question 2: Next item."),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    assert completed[0].payload["images"] == []
+    assert completed[0].payload["visual_asset_ids"] == []
+
+
 def test_unclassified_embedded_images_do_not_create_question_boundaries():
     units = (
         _unit(0, kind="image", asset="social-screenshot"),
