@@ -91,6 +91,16 @@ class IncrementalRecordAssembler:
         return tuple(self._pending_units)
 
     @property
+    def pending_unit_count(self) -> int:
+        return len(self._pending_refs) if self._spool is not None and self._stateful_policy is not None else len(self._pending_units)
+
+    @property
+    def pending_unit_ids(self) -> tuple[str, ...]:
+        if self._spool is not None and self._stateful_policy is not None:
+            return tuple(item[0] for item in self._pending_refs)
+        return tuple(item.unit_id for item in self._pending_units)
+
+    @property
     def next_unit_index(self) -> int:
         return self._next_unit_index
 
@@ -117,7 +127,7 @@ class IncrementalRecordAssembler:
                 record_id=task.record_id,
                 unit_ids=list(task.unit_ids),
                 consumed_unit_count=consumed,
-                pending_unit_count=len(self._pending_units),
+                pending_unit_count=self.pending_unit_count,
             )
         return tuple(tasks)
 
@@ -174,7 +184,7 @@ class IncrementalRecordAssembler:
                     self._emit(
                         "record_boundary_not_yet_confirmed",
                         pending_unit_count=len(self._pending_units),
-                        pending_unit_ids=[item.unit_id for item in self._pending_units],
+                        pending_unit_ids=list(self.pending_unit_ids),
                         pending_pages=[item.location.get("page") for item in self._pending_units],
                         decision="retained_pending_context",
                     )
