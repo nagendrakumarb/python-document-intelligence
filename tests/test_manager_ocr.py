@@ -309,3 +309,65 @@ def test_manager_reports_ocr_skipped_when_image_bytes_are_unavailable() -> None:
     assert "no embedded image bytes" in skipped["detail"]
     assert not any(event["stage"] == "ocr_attempt_started" for event in events)
     assert engine.calls == 0
+
+
+
+def test_failed_ocr_is_retried_after_checkpoint_resume(tmp_path) -> None:
+    image_bytes = b"fake-image-bytes"
+    source = tmp_path / "diagram.png"
+    source.write_bytes(b"source-document")
+    checkpoint = tmp_path / "diagram.checkpoint.json"
+    block = ContentBlock(
+        block_id="picture-retry",
+        sequence=0,
+        kind="image",
+        asset_id="picture-retry",
+    )
+    extraction = ExtractionResult(
+        metadata=DocumentMetadata(
+            source_path=str(source),
+            filename=source.name,
+            extension=".png",
+            size_bytes=len(image_bytes),
+        ),
+        content_type="png",
+        images=({
+            "id": "picture-retry",
+            "mime_type": "image/png",
+            "data_base64": base64.b64encode(image_bytes).decode("ascii"),
+        },),
+        blocks=(block,),
+    )
+
+    class FlakyOCREngine:
+        name = "flaky-ocr"
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def recognize(self, source_path: str | Path) -> tuple[TextObservation, ...]:
+            self.calls += 1
+            if self.calls == 1:
+                from docintel.errors import ExtractionError
+                raise ExtractionError("temporary OCR engine failure")
+            return (TextObservation(text="RECOVERED", engine=self.name),)
+
+    engine = FlakyOCREngine()
+    first = DocumentIntelligenceManager(
+        extraction_service=FakeBackend(extraction),
+        ocr_manager=OCRManager(engine),
+    ).analyze(str(source), checkpoint_path=checkpoint)
+    assert first.extraction.blocks[0].text_observations == ()
+    assert any("temporary OCR engine failure" in warning for warning in first.extraction.warnings)
+
+    class MustRestoreCheckpoint:
+        def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult:
+            raise AssertionError("Resume should restore extraction and retry failed OCR.")
+
+    resumed = DocumentIntelligenceManager(
+        extraction_service=MustRestoreCheckpoint(),
+        ocr_manager=OCRManager(engine),
+    ).analyze(str(source), checkpoint_path=checkpoint)
+
+    assert engine.calls == 2
+    assert resumed.extraction.blocks[0].text_observations[0].text == "RECOVERED"
