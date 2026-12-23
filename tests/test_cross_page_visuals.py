@@ -141,3 +141,34 @@ def test_non_overlapping_consecutive_fragments_are_reviewed_not_auto_merged():
     assert result.fragment_ids == ("page-1-figure", "page-2-figure")
     assert result.requires_human_review is True
 
+def test_rotated_page_fragments_use_feature_geometry_after_edge_check():
+    Image = pytest.importorskip("PIL.Image")
+    ImageDraw = pytest.importorskip("PIL.ImageDraw")
+    pytest.importorskip("cv2")
+    import random
+
+    rng = random.Random(20261225)
+    source = Image.new("RGB", (640, 900), "white")
+    draw = ImageDraw.Draw(source)
+    for _ in range(220):
+        x, y = rng.randrange(640), rng.randrange(900)
+        radius = rng.randrange(3, 14)
+        draw.ellipse(
+            (x-radius, y-radius, x+radius, y+radius),
+            fill=tuple(rng.randrange(220) for _ in range(3)),
+        )
+    first_image = source.crop((0, 0, 640, 560)).rotate(90, expand=True)
+    second_image = source.crop((0, 340, 640, 900)).rotate(90, expand=True)
+    first, second = _fragments(first_image, second_image)
+    first = VisualFragment(
+        **{**first.__dict__, "page_rotation": 90}
+    )
+    second = VisualFragment(
+        **{**second.__dict__, "page_rotation": 90}
+    )
+
+    result = associate_visual_fragments(first, second)
+
+    assert result.status == "reconstructed"
+    assert result.composite_base64
+
