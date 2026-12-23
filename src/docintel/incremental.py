@@ -171,6 +171,18 @@ async def run_pdf_record_pipeline(
 
 
 
+def _question_policy_for_checkpoint(
+    source_path: str | Path,
+    checkpoint_path: str | Path,
+):
+    """Seed display ordinals from durable records before restoring pending state."""
+    from docintel.question_detection import QuestionBoundaryPolicy
+
+    checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
+    next_ordinal = checkpoint.completed_record_count + len(checkpoint.pending_tasks) + 1
+    return QuestionBoundaryPolicy(next_ordinal=next_ordinal)
+
+
 async def run_document_question_pipeline(
     source_path: str | Path,
     checkpoint_path: str | Path,
@@ -189,8 +201,6 @@ async def run_document_question_pipeline(
     EasyOCR is selected by default for PDFs, while other formats use their
     native progressive adapters.
     """
-    from docintel.question_detection import QuestionBoundaryPolicy
-
     if Path(source_path).suffix.lower() == ".pdf":
         return await run_pdf_question_pipeline(
             source_path,
@@ -202,10 +212,11 @@ async def run_document_question_pipeline(
             queue_capacity=queue_capacity,
             collect_results=collect_results,
         )
+    policy = _question_policy_for_checkpoint(source_path, checkpoint_path)
     return await run_document_record_pipeline(
         source_path,
         checkpoint_path,
-        QuestionBoundaryPolicy(),
+        policy,
         handler,
         backend=backend,
         publish=publish,
@@ -227,15 +238,14 @@ async def run_pdf_question_pipeline(
     collect_results: bool = True,
 ) -> list[dict[str, Any]]:
     """Run the built-in question detector through progressive PDF processing."""
-    from docintel.question_detection import QuestionBoundaryPolicy
-
+    policy = _question_policy_for_checkpoint(source_path, checkpoint_path)
     progressive_backend = backend or DoclingBackend(
         options=DoclingOptions(ocr_engine="easyocr", languages=("en",))
     )
     return await run_pdf_record_pipeline(
         source_path,
         checkpoint_path,
-        QuestionBoundaryPolicy(),
+        policy,
         handler,
         backend=progressive_backend,
         publish=publish,
