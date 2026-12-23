@@ -184,11 +184,15 @@ def extract_questions_jsonl_with_progress(
         from docintel.record_checkpoint import RecordCheckpointStore
 
         restored_checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
-        for saved in restored_checkpoint.iter_records():
+        for restored_ordinal, saved in enumerate(restored_checkpoint.iter_records(), start=1):
             restored_record = {
                 "record_id": saved["record_id"],
                 **saved["payload"],
             }
+            # Older checkpoints may contain printed source labels (Q1, 4, 55)
+            # instead of a stable UI sequence. Normalize only the display
+            # ordinal; preserve the original source label in the raw payload.
+            restored_record["ordinal"] = restored_ordinal
             write_event({
                 "event": "record_completed",
                 "record": restored_record,
