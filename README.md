@@ -119,6 +119,13 @@ The reconstruction path uses two independent evidence routes:
   homography must establish a stable geometric relationship before a composite
   is produced.
 
+Install the optional image-processing extra to enable both Pillow and the
+headless OpenCV registration engine:
+
+```bash
+python -m pip install -e ".[images]"
+```
+
 Page adjacency alone never triggers a merge. If fragments are plausibly related
 but overlap/identity evidence is insufficient (including separately rasterized
 non-overlapping fragments), the stream emits a review-required association and
