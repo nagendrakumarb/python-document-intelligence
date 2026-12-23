@@ -9,6 +9,7 @@ from typing import Any
 
 from docintel.record_assembler import RecordBoundary
 from docintel.source_units import SourceUnit
+from docintel.cross_page_visuals import VisualFragment, associate_visual_fragments
 
 _QUESTION_START = re.compile(
     r"^\s*(?:(?:question|q)\s*(?P<keyword_number>\d{1,4})(?:\s*[.)/:\-]\s*|\s+|$)|(?P<number>\d{1,4})\s*[.)/:\-]\s*)(?P<content>.*)$",
@@ -213,6 +214,101 @@ def _stable_record_id(units: tuple[SourceUnit, ...]) -> str:
     return "question-" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
 
 
+
+def _reconstruct_cross_page_visuals(units, images, blocks) -> None:
+    """Append geometrically proven composites while retaining original fragments."""
+    block_by_asset = {}
+    for unit in units:
+        for metadata, _ in _block_text(unit):
+            if metadata.get("kind") not in {"image", "visual", "composite"}:
+                continue
+            asset_id = metadata.get("asset_id") or metadata.get("block_id")
+            if asset_id:
+                block_by_asset[str(asset_id)] = {
+                    **metadata,
+                    "page_number": metadata.get("source", {}).get("page_number")
+                    or unit.location.get("page_number"),
+                    "page_width": unit.location.get("page_width"),
+                    "page_height": unit.location.get("page_height"),
+                    "coordinate_origin": unit.location.get("coordinate_origin"),
+                    "page_rotation": unit.location.get("page_rotation", 0),
+                }
+
+    fragments = []
+    for image in images:
+        image_id = str(image.get("id") or image.get("asset_id") or "")
+        metadata = block_by_asset.get(image_id)
+        if not metadata or not image.get("data_base64"):
+            continue
+        source = metadata.get("source") or {}
+        bbox = source.get("bounding_box")
+        try:
+            bbox = tuple(float(value) for value in bbox) if bbox else None
+            if bbox is not None and len(bbox) != 4:
+                bbox = None
+            page = int(metadata.get("page_number") or image.get("source_page") or 0)
+        except (TypeError, ValueError):
+            continue
+        if page < 1:
+            continue
+        fragments.append((VisualFragment(
+            fragment_id=image_id,
+            page_number=page,
+            data_base64=str(image["data_base64"]),
+            bounding_box=bbox,
+            page_width=metadata.get("page_width"),
+            page_height=metadata.get("page_height"),
+            coordinate_origin=metadata.get("coordinate_origin"),
+            page_rotation=int(metadata.get("page_rotation") or 0),
+        ), image))
+
+    fragments.sort(key=lambda item: (item[0].page_number, item[0].fragment_id))
+    existing_ids = {str(image.get("id") or image.get("asset_id") or "") for image in images}
+    for index, (first, _) in enumerate(fragments):
+        for second, _ in fragments[index + 1:]:
+            if second.page_number > first.page_number + 1:
+                break
+            if second.page_number != first.page_number + 1:
+                continue
+            association = associate_visual_fragments(first, second)
+            if association.status != "reconstructed" or not association.composite_base64:
+                continue
+            composite_id = "composite-" + hashlib.sha256(
+                "|".join(association.fragment_ids).encode("utf-8")
+            ).hexdigest()[:20]
+            if composite_id in existing_ids:
+                continue
+            existing_ids.add(composite_id)
+            images.append({
+                "id": composite_id,
+                "asset_id": composite_id,
+                "data_base64": association.composite_base64,
+                "media_type": association.media_type,
+                "target": "question",
+                "source_page": first.page_number,
+                "source_region": composite_id,
+                "reconstructed_from": list(association.fragment_ids),
+                "reconstruction_confidence": association.confidence,
+                "requires_human_review": association.requires_human_review,
+            })
+            for image in images:
+                image_id = str(image.get("id") or image.get("asset_id") or "")
+                if image_id in association.fragment_ids:
+                    image["target"] = "source_fragment"
+            blocks.append({
+                "block_id": composite_id,
+                "kind": "composite",
+                "source": {"page_number": first.page_number, "bounding_box": None},
+                "asset_id": composite_id,
+                "attributes": {
+                    "semantic_role": "question_visual",
+                    "reconstructed_from": list(association.fragment_ids),
+                    "reconstruction_confidence": association.confidence,
+                    "requires_human_review": association.requires_human_review,
+                },
+                "text": "",
+            })
+
 def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str) -> dict[str, Any]:
     blocks: list[dict[str, Any]] = []
     text_parts: list[str] = []
@@ -237,12 +333,20 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         }
         for image in unit.extraction.images:
             image_id = str(image.get("id") or "")
-            if image_id and image_id in referenced_asset_ids and image_id not in seen_images:
-                seen_images.add(image_id)
+            if image_id and image_id in referenced_asset_ids:
+                encoded = str(image.get("data_base64") or "")
+                content_key = hashlib.sha256(encoded.encode("ascii", errors="ignore")).hexdigest()
+                if content_key in seen_images:
+                    continue
+                seen_images.add(content_key)
                 images.append({
                     **image,
+                    "id": image_id,
                     "source_page": unit.location.get("page_number"),
+                    "target": "question",
                 })
+
+    _reconstruct_cross_page_visuals(units, images, blocks)
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
     options = [line for line in lines if _OPTION_LINE.match(line)]
