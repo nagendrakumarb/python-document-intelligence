@@ -278,8 +278,8 @@ def _cross_page_visual_units(
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
 ) -> list[SourceUnit]:
     """Create logical visual associations while retaining both original pages."""
-    first_visuals: list[tuple[SourceUnit, dict[str, Any]]] = []
-    second_visuals: list[tuple[SourceUnit, dict[str, Any]]] = []
+    first_visuals: list[tuple[SourceUnit, ContentBlock, dict[str, Any]]] = []
+    second_visuals: list[tuple[SourceUnit, ContentBlock, dict[str, Any]]] = []
     for units, target in ((first_units, first_visuals), (second_units, second_visuals)):
         for unit in units:
             for block in unit.extraction.blocks:
@@ -291,14 +291,12 @@ def _cross_page_visual_units(
                     None,
                 )
                 if asset and asset.get("data_base64"):
-                    target.append((unit, asset))
+                    target.append((unit, block, asset))
     associations: list[SourceUnit] = []
     first_number = int(first_page.location["page_number"])
     second_number = int(second_page.location["page_number"])
-    for first_unit, first_asset in first_visuals:
-        first_block = first_unit.extraction.blocks[0]
-        for second_unit, second_asset in second_visuals:
-            second_block = second_unit.extraction.blocks[0]
+    for first_unit, first_block, first_asset in first_visuals:
+        for second_unit, second_block, second_asset in second_visuals:
             first_box = first_unit.location.get("bounding_box")
             second_box = second_unit.location.get("bounding_box")
             # Reject clearly incompatible horizontal placements before expensive
