@@ -110,12 +110,28 @@ def _marker_in_text(text: str) -> tuple[str, str] | None:
     for index, line in enumerate(lines):
         match = _QUESTION_START.match(line)
         if match:
-            number = match.group("keyword_number") or match.group("number")
+            keyword_number = match.group("keyword_number")
+            number = keyword_number or match.group("number")
             content = match.group("content").strip()
+            # Explicit "Question N:" / "Q N" labels are strong structural
+            # boundaries even when their short heading is descriptive
+            # ("First page", "Next item") rather than interrogative.
+            if keyword_number is not None:
+                if not content and index + 1 < len(lines):
+                    content = lines[index + 1]
+                return number, content
             if _looks_like_question_prompt(content):
                 return number, content
-            if not content and index + 1 < len(lines) and _looks_like_question_prompt(lines[index + 1]):
+            if (
+                not content
+                and index + 1 < len(lines)
+                and _looks_like_question_prompt(lines[index + 1])
+            ):
                 return number, lines[index + 1]
+            # Numbered continuation labels such as "2. Next question" are
+            # common in extracted documents and still denote a new boundary.
+            if re.match(r"^next\s+(?:question|item|problem|part)\b", content, re.IGNORECASE):
+                return number, content
             continue
         # Many real-world question collections omit numbering. Recognize
         # explicit interrogative/directive prompts without promoting bare
