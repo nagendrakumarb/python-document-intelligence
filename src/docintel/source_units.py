@@ -7,7 +7,7 @@ import base64
 import csv
 import hashlib
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -393,7 +393,7 @@ def _shared_pdf_image_xref_units(
             )
             results.append(SourceUnit(
                 unit_id=block_id,
-                index=second_page.index * 1_000_000 - 2,
+                index=second_page.index * 1_000_000 - len(results) - 1,
                 source_kind="cross_page_visual_composite",
                 location={
                     "page_number": second_number,
@@ -414,6 +414,21 @@ def _shared_pdf_image_xref_units(
                 ),
             ))
         return results
+
+
+def _order_cross_page_units(units: list[SourceUnit], second_page: SourceUnit) -> list[SourceUnit]:
+    """Give every boundary association a unique index before the next page's blocks.
+
+    Several independent visuals can cross the same page boundary. They share
+    the same page pair, but the assembler requires strictly increasing unit
+    indices; assigning one fixed boundary index makes the second association
+    fail the ordering check.
+    """
+    first_index = second_page.index * 1_000_000 - len(units) - 1
+    return [
+        replace(unit, index=first_index + offset)
+        for offset, unit in enumerate(units)
+    ]
 
 
 def _cross_page_visual_units(
@@ -448,6 +463,7 @@ def _cross_page_visual_units(
         source_path, first_page, second_page, metadata
     )
     if exact_source_units:
+        exact_source_units = _order_cross_page_units(exact_source_units, second_page)
         if progress_callback is not None:
             for unit in exact_source_units:
                 progress_callback({
@@ -566,7 +582,7 @@ def _cross_page_visual_units(
                     "confidence": result.confidence,
                     "detail": result.reason,
                 })
-    return associations
+    return _order_cross_page_units(associations, second_page)
 
 
 def iter_pdf_content_block_units(
