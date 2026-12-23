@@ -48,6 +48,26 @@ Deliver a local-first, format-neutral Document Intelligence Layer. It must prese
 
 **Known progressive-path boundaries:** standalone image files retain the existing OCR-first extraction path. Legacy binary DOC/XLS and other formats without a progressive adapter retain the established extraction fallback. DOCX/PPTX inline images are preserved with their source context; per-image OCR in those progressive adapters remains a follow-up validation item.
 
+## Set 4 acceptance boundary — automated versus desktop proof
+
+Automated verification already completed:
+- [x] Python CI passes on the current core (commit `9322a3f`, run `51278768771`).
+- [x] ProfessionalHub Windows CI passes Creator restore, engine/application tests, desktop packaging and an in-process CSnakes text/PDF runtime smoke test (run `51113108013`).
+- [x] Task Center headless tests cover editable draft persistence, image association, visual-only review and source-change invalidation.
+- [ ] These automated checks do not prove interactive desktop usability or first-run provisioning.
+
+Local Windows acceptance still required:
+- [ ] Launch Creator from a clean profile and verify first-use CPython provisioning; restart and verify runtime reuse.
+- [ ] Import one representative PDF, DOCX, PPTX, XLSX, CSV, Markdown file and standalone image.
+- [ ] For each import, observe partial results in Task Center while continuing to use the Creator workspace.
+- [ ] Open a DOCX containing an embedded image and a PPTX containing image-only slide content; verify original image preservation and whether OCR observations are attached to the correct visual block. Record cases where OCR is skipped or fails; do not treat missing observations as proof that OCR ran.
+- [ ] Edit and save a review draft, close/reopen Creator, and verify the draft and source-image association remain correct.
+- [ ] Stop a sufficiently large import, resume it, and verify checkpointed records are replayed without duplicates.
+- [ ] Change the source file after saving a draft and verify stale review data is rejected.
+- [ ] Confirm final import occurs only after explicit user approval.
+
+Do not mark Set 4 or Set 5 complete based on CI alone. Record the tested document names, formats, outcomes and any warnings after the local acceptance run. The already user-tested manual option-correction/import workflow is accepted and must not be requested again.
+
 ## Set 5 — Production acceptance and release
 
 - [ ] Run real mixed-format acceptance: PDF, DOCX, PPTX, XLSX, CSV, text and image-heavy sources.
