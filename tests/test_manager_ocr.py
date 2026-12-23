@@ -374,7 +374,10 @@ def test_failed_ocr_is_retried_after_checkpoint_resume(tmp_path) -> None:
 
 
 
-def test_invalid_embedded_image_bytes_are_reported_without_crashing() -> None:
+def test_invalid_embedded_image_bytes_are_reported_without_crashing(tmp_path) -> None:
+    source = tmp_path / "invalid-image.png"
+    source.write_bytes(b"source-document")
+    checkpoint = tmp_path / "invalid-image.checkpoint.json"
     block = ContentBlock(
         block_id="picture-invalid-bytes",
         sequence=0,
@@ -383,8 +386,8 @@ def test_invalid_embedded_image_bytes_are_reported_without_crashing() -> None:
     )
     extraction = ExtractionResult(
         metadata=DocumentMetadata(
-            source_path="invalid-image.png",
-            filename="invalid-image.png",
+            source_path=str(source),
+            filename=source.name,
             extension=".png",
             size_bytes=0,
         ),
@@ -397,17 +400,35 @@ def test_invalid_embedded_image_bytes_are_reported_without_crashing() -> None:
         blocks=(block,),
     )
     engine = CountingOCREngine()
-    manager = DocumentIntelligenceManager(
-        extraction_service=FakeBackend(extraction),
-        ocr_manager=OCRManager(engine),
-    )
     events = []
 
-    analysis = manager.analyze(
-        "invalid-image.png",
+    analysis = DocumentIntelligenceManager(
+        extraction_service=FakeBackend(extraction),
+        ocr_manager=OCRManager(engine),
+    ).analyze(
+        str(source),
         progress_callback=lambda event: events.append(event) or True,
+        checkpoint_path=checkpoint,
     )
 
     assert analysis.extraction.blocks[0] == block
     assert any(event["stage"] == "ocr_input_preparation_failed" for event in events)
+    assert engine.calls == 0
+
+    class MustRestoreCheckpoint:
+        def extract(self, source_path: str | Path, progress_callback=None) -> ExtractionResult:
+            raise AssertionError("Resume must reuse the saved extraction checkpoint.")
+
+    resumed_events = []
+    resumed = DocumentIntelligenceManager(
+        extraction_service=MustRestoreCheckpoint(),
+        ocr_manager=OCRManager(engine),
+    ).analyze(
+        str(source),
+        progress_callback=lambda event: resumed_events.append(event) or True,
+        checkpoint_path=checkpoint,
+    )
+
+    assert resumed.extraction.blocks[0] == block
+    assert any(event["stage"] == "ocr_input_preparation_failed" for event in resumed_events)
     assert engine.calls == 0
