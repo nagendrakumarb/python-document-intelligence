@@ -67,9 +67,15 @@ async def run_document_record_pipeline(
             finalizer=finalizer,
         )
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
-    spool = RecordUnitSpool(str(Path(checkpoint_path).expanduser().resolve()) + ".spool/active")
+    pending_state = checkpoint.pending_record
+    spool_directory = (
+        pending_state.get("spool_directory")
+        if pending_state and pending_state.get("spool_directory")
+        else str(Path(checkpoint_path).expanduser().resolve()) + ".spool/active"
+    )
+    spool = RecordUnitSpool(spool_directory)
     assembler = IncrementalRecordAssembler.from_pending_state(
-        boundary_detector, checkpoint.pending_record, finalizer=finalizer,
+        boundary_detector, pending_state, finalizer=finalizer,
         event_callback=progress_callback, spool=spool,
     )
     iterator = iter_document_source_units(
@@ -120,9 +126,15 @@ async def run_pdf_record_pipeline(
 ) -> list[dict[str, Any]]:
     """Progressively extract PDF pages and process complete records."""
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
-    spool = RecordUnitSpool(str(Path(checkpoint_path).expanduser().resolve()) + ".spool/active")
+    pending_state = checkpoint.pending_record
+    spool_directory = (
+        pending_state.get("spool_directory")
+        if pending_state and pending_state.get("spool_directory")
+        else str(Path(checkpoint_path).expanduser().resolve()) + ".spool/active"
+    )
+    spool = RecordUnitSpool(spool_directory)
     assembler = IncrementalRecordAssembler.from_pending_state(
-        boundary_detector, checkpoint.pending_record, finalizer=finalizer,
+        boundary_detector, pending_state, finalizer=finalizer,
         event_callback=progress_callback, spool=spool,
     )
 
