@@ -125,7 +125,11 @@ class IncrementalRecordAssembler:
         """Add one source unit and return any records now known to be complete."""
         if unit.index < self._next_unit_index:
             raise ValueError("Source units must be supplied in increasing index order.")
-        self._pending_units.append(unit)
+        if self._stateful_policy is not None and self._spool is not None:
+            self._spool.append(unit)
+            self._pending_refs.append((unit.unit_id, unit.index))
+        else:
+            self._pending_units.append(unit)
         self._next_unit_index = unit.index + 1
         self._emit(
             "source_unit_accepted_by_assembler",
@@ -139,11 +143,25 @@ class IncrementalRecordAssembler:
         if self._stateful_policy is not None:
             boundaries = tuple(self._stateful_policy.feed(unit))
             if boundaries:
-                tasks.extend(self._tasks_from_boundaries(boundaries))
+                if self._spool is not None:
+                    if len(boundaries) != 1 or boundaries[0].consumed_unit_count != len(self._pending_refs):
+                        raise ValueError("A spooled policy must close the complete active record.")
+                    refs = tuple(self._pending_refs)
+                    boundary = boundaries[0]
+                    tasks.append(RecordTask(
+                        record_id=boundary.record_id,
+                        unit_ids=tuple(item[0] for item in refs),
+                        payload=boundary.payload,
+                        next_unit_index=refs[-1][1] + 1,
+                        source_spool_directory=str(self._spool.directory),
+                    ))
+                    self._pending_refs.clear()
+                else:
+                    tasks.extend(self._tasks_from_boundaries(boundaries))
             else:
                 self._emit(
                     "record_boundary_not_yet_confirmed",
-                    pending_unit_count=len(self._pending_units),
+                    pending_unit_count=(len(self._pending_refs) if self._spool is not None else len(self._pending_units)),
                     decision="retained_pending_context",
                 )
         else:
