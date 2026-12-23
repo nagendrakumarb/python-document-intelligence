@@ -139,6 +139,7 @@ class RecordCheckpointStore:
         unit_ids: list[str] | tuple[str, ...],
         payload: dict[str, Any],
         next_unit_index: int,
+        source_spool_directory: str | None = None,
     ) -> None:
         """Atomically save one finished record and remove its queued task.
 
@@ -170,6 +171,10 @@ class RecordCheckpointStore:
             if item.get("record_id") != record_id
         ]
         self._save()
+        if source_spool_directory is not None:
+            from docintel.record_spool import RecordUnitSpool
+
+            RecordUnitSpool(source_spool_directory).clear()
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
