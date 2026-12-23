@@ -33,6 +33,34 @@ class RecordCheckpointStore:
             self._save()
         else:
             self._state = loaded or self._empty_state()
+            if loaded is not None:
+                normalized = self._normalize_state(self._state)
+                if normalized != self._state:
+                    self._state = normalized
+                    self._save()
+
+    @staticmethod
+    def _normalize_state(state: dict[str, Any]) -> dict[str, Any]:
+        """Repair duplicate manifest references without duplicating record payloads."""
+        normalized = dict(state)
+        normalized["completed_units"] = list(dict.fromkeys(state["completed_units"]))
+        normalized["records"] = list(dict.fromkeys(state["records"]))
+        completed_ids = set(normalized["records"])
+        pending_by_id: dict[str, dict[str, Any]] = {}
+        for task in state.get("pending_tasks", []):
+            if not isinstance(task, dict) or not isinstance(task.get("record_id"), str):
+                raise ValueError("Checkpoint contains a malformed pending record task.")
+            record_id = task["record_id"]
+            if record_id in completed_ids:
+                continue
+            previous = pending_by_id.get(record_id)
+            if previous is not None and previous != task:
+                raise ValueError(
+                    f"Checkpoint contains conflicting pending tasks for record '{record_id}'."
+                )
+            pending_by_id.setdefault(record_id, task)
+        normalized["pending_tasks"] = list(pending_by_id.values())
+        return normalized
 
     def _empty_state(self) -> dict[str, Any]:
         return {
