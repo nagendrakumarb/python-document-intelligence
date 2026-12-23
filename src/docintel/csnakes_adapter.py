@@ -201,7 +201,7 @@ def extract_questions_jsonl_with_progress(
                 collect_results=False,
             )
         )
-        completed_total = len(RecordCheckpointStore(checkpoint_path, source_path).records)
+        completed_total = RecordCheckpointStore(checkpoint_path, source_path).completed_record_count
         return json.dumps(
             {
                 "success": True,
