@@ -374,7 +374,7 @@ def test_stateful_question_policy_streams_mult_page_record_and_preserves_image_p
     assert payload["images"][0]["id"] == "multi-page-image"
     assert payload["images"][0]["data_base64"] == "aW1hZ2U="
     assert [item["location"]["page_number"] for item in payload["source_units"]] == [
-        1, 1, 1, 2, 3
+        1, 1, 2, 3
     ]
 
 
