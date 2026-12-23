@@ -22,6 +22,7 @@ class RecordTask:
     unit_ids: tuple[str, ...]
     payload: dict[str, Any]
     next_unit_index: int
+    source_spool_directory: str | None = None
 
 
 class RecordCheckpoint(Protocol):
@@ -38,6 +39,7 @@ class RecordCheckpoint(Protocol):
         unit_ids: list[str] | tuple[str, ...],
         payload: dict[str, Any],
         next_unit_index: int,
+        source_spool_directory: str | None = None,
     ) -> None: ...
 
 
@@ -96,6 +98,7 @@ async def run_record_pipeline(
                         unit_ids=tuple(item["unit_ids"]),
                         payload=dict(item["payload"]),
                         next_unit_index=int(item["next_unit_index"]),
+                        source_spool_directory=item.get("source_spool_directory"),
                     )
                     await emit("record_restored_from_checkpoint", record_id=restored.record_id, unit_ids=list(restored.unit_ids))
                     await queue.put(restored)
@@ -107,6 +110,7 @@ async def run_record_pipeline(
                     "unit_ids": list(task.unit_ids),
                     "payload": task.payload,
                     "next_unit_index": task.next_unit_index,
+                    "source_spool_directory": task.source_spool_directory,
                 }
                 if checkpoint is not None and not checkpoint.enqueue_task(task_data):
                     await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
@@ -139,7 +143,7 @@ async def run_record_pipeline(
                 await emit("record_handler_completed", record_id=task.record_id)
                 if checkpoint is not None:
                     try:
-                        checkpoint.commit_record(task.record_id, task.unit_ids, result, task.next_unit_index)
+                        checkpoint.commit_record(task.record_id, task.unit_ids, result, task.next_unit_index, task.source_spool_directory)
                     except Exception as exc:
                         await emit("record_processing_failed", record_id=task.record_id, component="checkpoint", error_type=type(exc).__name__, error=str(exc))
                         raise
