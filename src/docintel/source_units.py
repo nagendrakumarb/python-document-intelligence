@@ -22,6 +22,7 @@ from docintel.models import (
 )
 
 PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
+PDF_SOURCE_ORDER_PROTOCOL = 1
 
 # Reserve a wide, deterministic index range for each PDF page. Content-block
 # counts are unbounded in practice; the previous 1,000-block spacing could

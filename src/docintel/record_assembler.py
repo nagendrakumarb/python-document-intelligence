@@ -71,6 +71,7 @@ class IncrementalRecordAssembler:
         self._finalizer = finalizer
         self._pending_units = list(pending_units)
         self._next_unit_index = next_unit_index
+        self._last_unit_id: str | None = None
         self._event_callback = event_callback
         self._spool = spool
         self._pending_refs: list[tuple[str, int]] = []
@@ -140,17 +141,29 @@ class IncrementalRecordAssembler:
     def add(self, unit: SourceUnit) -> tuple[RecordTask, ...]:
         """Add one source unit and return any records now known to be complete."""
         if unit.index < self._next_unit_index:
-            raise ValueError("Source units must be supplied in increasing index order.")
+            details = {
+                "unit_id": unit.unit_id,
+                "incoming_index": unit.index,
+                "expected_min_index": self._next_unit_index,
+                "previous_unit_id": self._last_unit_id,
+                "source_kind": unit.source_kind,
+                "page_number": unit.location.get("page_number"),
+                "fragment_ids": unit.location.get("fragment_ids"),
+            }
+            self._emit("source_unit_order_violation", **details)
+            raise ValueError(f"Source units must be supplied in increasing index order. {details}")
         if self._stateful_policy is not None and self._spool is not None:
             self._spool.append(unit)
             self._pending_refs.append((unit.unit_id, unit.index))
         else:
             self._pending_units.append(unit)
         self._next_unit_index = unit.index + 1
+        self._last_unit_id = unit.unit_id
         self._emit(
             "source_unit_accepted_by_assembler",
             unit_id=unit.unit_id,
-            page=unit.location.get("page"),
+            index=unit.index,
+            page=unit.location.get("page_number", unit.location.get("page")),
             source_kind=unit.source_kind,
             pending_unit_count=self.pending_unit_count,
         )
@@ -317,6 +330,7 @@ class IncrementalRecordAssembler:
             ],
             "spool_directory": str(self._spool.directory) if self._spool is not None else None,
             "next_unit_index": self._next_unit_index,
+            "last_unit_id": self._last_unit_id,
             "boundary_policy_state": (
                 self._stateful_policy.snapshot()
                 if self._stateful_policy is not None else None
@@ -361,6 +375,7 @@ class IncrementalRecordAssembler:
             event_callback=event_callback,
             spool=spool,
         )
+        assembler._last_unit_id = state.get("last_unit_id")
         raw_refs = state.get("spooled_unit_refs", [])
         if raw_refs:
             if assembler._spool is None:
