@@ -110,3 +110,34 @@ def test_fragments_outside_opposing_page_edges_are_not_associated():
 
     assert result.status == "unrelated"
     assert result.composite_base64 is None
+
+def test_non_overlapping_consecutive_fragments_are_reviewed_not_auto_merged():
+    Image = pytest.importorskip("PIL.Image")
+    ImageDraw = pytest.importorskip("PIL.ImageDraw")
+    pytest.importorskip("cv2")
+    import random
+
+    rng = random.Random(20261224)
+    source = Image.new("RGB", (500, 1000), "white")
+    draw = ImageDraw.Draw(source)
+    for _ in range(240):
+        x = rng.randrange(0, 500)
+        y = rng.randrange(0, 1000)
+        radius = rng.randrange(2, 12)
+        color = tuple(rng.randrange(20, 230) for _ in range(3))
+        draw.rectangle((x-radius, y-radius, x+radius, y+radius), fill=color)
+
+    # These are consecutive, non-overlapping pieces of one original visual.
+    # Their continuity cannot be proved by overlap matching, so the pipeline
+    # must retain both fragments and request review rather than fabricate a join.
+    first = source.crop((0, 0, 500, 500))
+    second = source.crop((0, 500, 500, 1000))
+    left, right = _fragments(first, second)
+
+    result = associate_visual_fragments(left, right)
+
+    assert result.status != "reconstructed"
+    assert result.composite_base64 is None
+    assert result.fragment_ids == ("page-1-figure", "page-2-figure")
+    assert result.requires_human_review is True
+
