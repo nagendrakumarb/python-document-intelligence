@@ -13,8 +13,8 @@ from typing import Any, Protocol
 
 from docintel.checkpoint import extraction_from_dict
 from docintel.record_pipeline import RecordTask
-from docintel.source_units import SourceUnit
 from docintel.record_spool import RecordUnitSpool
+from docintel.source_units import SourceUnit
 
 
 @dataclass(frozen=True, slots=True)
