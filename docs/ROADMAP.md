@@ -32,6 +32,15 @@ Deliver a local-first, format-neutral Document Intelligence Layer. It must prese
 - [x] Add conservative confidence bands and human-review reasons; engine scores are not presented as calibrated probabilities.
 - [ ] Broader multilingual-script, handwriting and difficult real-scan accuracy validation remains open. The existing measured corpus is synthetic English print and is not production-accuracy evidence.
 
+## P1 — Cross-page visual reconstruction
+
+- [x] Preserve exact embedded PDF images when source-object identity and opposing-edge placement continuity prove that consecutive page fragments are one visual.
+- [x] Register separately rasterized overlapping fragments using OpenCV feature matching and geometric verification; prefer SIFT with ORB fallback.
+- [x] Preserve original fragments, source-page/block identity, coordinates, provenance and reconstruction evidence.
+- [x] Keep ambiguous or insufficiently overlapping fragments separate and route them to review; never merge based on page adjacency alone.
+- [x] Add regression coverage for reconstruction, false-merge prevention, rotation, coordinate origin and resume context.
+- [x] Verify standard tests/Ruff, real Docling integration and real OCR integration together: commit `e0585a622c640781c8df59338ae235ab49ba11ee`, GitHub Actions run `51290499812` (run #527), all three jobs successful.
+
 ## Set 4 — CSnakes and Creator progressive integration
 
 - [x] Add a generic checkpointed record pipeline over the registered progressive source formats.
@@ -69,6 +78,8 @@ Local Windows acceptance still required:
 Do not mark Set 4 or Set 5 complete based on CI alone. Record the tested document names, formats, outcomes and any warnings after the local acceptance run. The already user-tested manual option-correction/import workflow is accepted and must not be requested again.
 
 ## Set 5 — Production acceptance and release
+
+**Current handoff state:** implementation and automated CI gates are ready for local user acceptance. P1 cross-page visual reconstruction is complete; Set 4/Set 5 remain open only for the listed Windows desktop acceptance and release gates. Do not represent CI as a substitute for desktop testing.
 
 - [ ] Run real mixed-format acceptance: PDF, DOCX, PPTX, XLSX, CSV, text and image-heavy sources.
 - [ ] Prove a large 200+ page document produces usable partial results while later source units continue processing.
