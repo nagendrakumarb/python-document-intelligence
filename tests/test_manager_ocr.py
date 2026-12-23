@@ -371,3 +371,43 @@ def test_failed_ocr_is_retried_after_checkpoint_resume(tmp_path) -> None:
 
     assert engine.calls == 2
     assert resumed.extraction.blocks[0].text_observations[0].text == "RECOVERED"
+
+
+
+def test_invalid_embedded_image_bytes_are_reported_without_crashing() -> None:
+    block = ContentBlock(
+        block_id="picture-invalid-bytes",
+        sequence=0,
+        kind="image",
+        asset_id="picture-invalid-bytes",
+    )
+    extraction = ExtractionResult(
+        metadata=DocumentMetadata(
+            source_path="invalid-image.png",
+            filename="invalid-image.png",
+            extension=".png",
+            size_bytes=0,
+        ),
+        content_type="png",
+        images=({
+            "id": "picture-invalid-bytes",
+            "mime_type": "image/png",
+            "data_base64": "not-valid-base64!",
+        },),
+        blocks=(block,),
+    )
+    engine = CountingOCREngine()
+    manager = DocumentIntelligenceManager(
+        extraction_service=FakeBackend(extraction),
+        ocr_manager=OCRManager(engine),
+    )
+    events = []
+
+    analysis = manager.analyze(
+        "invalid-image.png",
+        progress_callback=lambda event: events.append(event) or True,
+    )
+
+    assert analysis.extraction.blocks[0] == block
+    assert any(event["stage"] == "ocr_input_preparation_failed" for event in events)
+    assert engine.calls == 0
