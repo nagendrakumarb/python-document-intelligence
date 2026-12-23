@@ -156,6 +156,9 @@ class IncrementalRecordAssembler:
                         source_spool_directory=str(self._spool.directory),
                     ))
                     self._pending_refs.clear()
+                    self._spool = RecordUnitSpool(
+                        self._spool.directory.parent / f"active-{self._next_unit_index}"
+                    )
                 else:
                     tasks.extend(self._tasks_from_boundaries(boundaries))
             else:
@@ -214,13 +217,17 @@ class IncrementalRecordAssembler:
                 raise ValueError("A spooled finalizer must consume the complete active record.")
             refs = tuple(self._pending_refs)
             self._pending_refs.clear()
-            return (RecordTask(
+            task = RecordTask(
                 record_id=boundary.record_id,
                 unit_ids=tuple(item[0] for item in refs),
                 payload=boundary.payload,
                 next_unit_index=refs[-1][1] + 1,
                 source_spool_directory=str(self._spool.directory),
-            ),)
+            )
+            self._spool = RecordUnitSpool(
+                self._spool.directory.parent / f"active-{self._next_unit_index}"
+            )
+            return (task,)
         if boundary.consumed_unit_count != len(self._pending_units):
             raise ValueError("A finalizer must consume all pending source units.")
         return self._tasks_from_boundaries((boundary,))
