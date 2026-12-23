@@ -473,7 +473,18 @@ def detect_question_boundaries(units: tuple[SourceUnit, ...]) -> tuple[RecordBou
             if text.strip()
         )
         if has_text_marker:
-            starts.append((index, marker[0]))
+            # An unnumbered directive such as "Choose one option" commonly
+            # continues the active question rather than starting another one.
+            # Keep it with the current record; a following interrogative or
+            # explicit numbered marker can still confirm the next boundary.
+            is_unnumbered_directive = marker[0] == "0" and not any(
+                line.strip().endswith("?")
+                for line in next(
+                    (text for _, text in _block_text(unit) if text.strip()), ""
+                ).splitlines()
+            )
+            if not (text_question_already_started and is_unnumbered_directive):
+                starts.append((index, marker[0]))
             text_question_already_started = True
         elif not text_question_already_started:
             # A visual-only block can begin a review candidate. Once a
