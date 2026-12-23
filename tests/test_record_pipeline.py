@@ -387,3 +387,20 @@ def test_pipeline_preserves_bridge_safe_stop_signal_and_reports_boundary():
         "record_queued",
         "processing_stopped_at_safe_boundary",
     ]
+
+
+def test_pipeline_can_publish_without_collecting_completed_payloads():
+    published = []
+
+    async def producer():
+        yield RecordTask("r-stream", ("u-stream",), {"text": "large payload"}, 1)
+
+    async def handler(task):
+        return {"record_id": task.record_id, **task.payload}
+
+    result = asyncio.run(run_record_pipeline(
+        producer, handler, publish=published.append, collect_results=False,
+    ))
+
+    assert result == []
+    assert published == [{"record_id": "r-stream", "text": "large payload"}]
