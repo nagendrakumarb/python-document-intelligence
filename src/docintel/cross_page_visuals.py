@@ -137,19 +137,39 @@ def associate_visual_fragments(
 
     gray_a = cv2.cvtColor(np.asarray(image_a), cv2.COLOR_RGB2GRAY)
     gray_b = cv2.cvtColor(np.asarray(image_b), cv2.COLOR_RGB2GRAY)
-    detector = cv2.ORB_create(nfeatures=3000, scaleFactor=1.2, nlevels=8)
+    # SIFT is rotation- and scale-invariant and is materially more reliable for
+    # page fragments that have been independently rotated or rasterized at
+    # different scales. Keep ORB as a compatibility fallback for older builds.
+    if hasattr(cv2, "SIFT_create"):
+        detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=0.025)
+        norm = cv2.NORM_L2
+        ratio_threshold = 0.78
+        detector_name = "SIFT"
+    else:
+        detector = cv2.ORB_create(nfeatures=6000, scaleFactor=1.2, nlevels=10)
+        norm = cv2.NORM_HAMMING
+        ratio_threshold = 0.80
+        detector_name = "ORB"
     key_a, desc_a = detector.detectAndCompute(gray_a, None)
     key_b, desc_b = detector.detectAndCompute(gray_b, None)
     if desc_a is None or desc_b is None or len(key_a) < minimum_matches or len(key_b) < minimum_matches:
         return VisualAssociation(
             "review_required", 0.0, ids,
             "Insufficient distinctive visual features to prove or reject continuity.",
-            evidence={"feature_count_first": len(key_a), "feature_count_second": len(key_b)},
+            evidence={
+                "feature_detector": detector_name,
+                "feature_count_first": len(key_a),
+                "feature_count_second": len(key_b),
+            },
         )
 
-    matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+    matcher = cv2.BFMatcher(norm)
     pairs = matcher.knnMatch(desc_a, desc_b, k=2)
-    good = [left for left, right in pairs if left.distance < 0.72 * right.distance]
+    good = [
+        left for pair in pairs if len(pair) == 2
+        for left, right in [pair]
+        if left.distance < ratio_threshold * right.distance
+    ]
     if len(good) < minimum_matches:
         return VisualAssociation(
             "review_required", 0.0, ids,
