@@ -147,6 +147,24 @@ def test_keyword_question_headings_without_punctuation_are_recognized():
     assert "Identify the diagram." in completed[0].payload["text"]
 
 
+def test_short_ocr_fragments_are_not_promoted_to_question_records():
+    noisy_units = (
+        _unit(0, "1. NB"),
+        _unit(1, "1. Nature Builds"),
+        _unit(2, "1. 8"),
+        _unit(3, "1. 01 01"),
+    )
+
+    assert detect_question_boundaries(noisy_units) == ()
+    assert finalize_question_record(noisy_units) is None
+
+    short_real_question = (
+        _unit(0, "1. Who?"),
+        _unit(1, "2. What is the next question?"),
+    )
+    assert len(detect_question_boundaries(short_real_question)) == 1
+
+
 def test_option_labels_do_not_create_question_boundaries():
     units = (
         _unit(0, "1. Select the correct statement."),
