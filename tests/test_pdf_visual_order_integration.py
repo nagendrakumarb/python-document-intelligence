@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import itertools
 from dataclasses import replace
 from io import BytesIO
 
@@ -99,7 +100,7 @@ def test_multiple_real_pdf_visual_reviews_survive_assembly_and_resume(tmp_path):
     make_pdf(source)
     units = list(iter_pdf_content_block_units(source, backend=PdfImageBackend()))
     indices = [unit.index for unit in units]
-    assert all(a < b for a, b in zip(indices, indices[1:], strict=False))
+    assert all(a < b for a, b in itertools.pairwise(indices))
     reviews = [unit for unit in units if unit.source_kind == "cross_page_visual_review"]
     assert len(reviews) == 2
     assert [unit.location["fragment_ids"] for unit in reviews] == [
