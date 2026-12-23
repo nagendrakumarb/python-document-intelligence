@@ -126,6 +126,7 @@ async def run_pdf_record_pipeline(
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
     queue_capacity: int = 2,
     finalizer: BoundaryFinalizer | None = None,
+    collect_results: bool = True,
 ) -> list[dict[str, Any]]:
     """Progressively extract PDF pages and process complete records."""
     checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
@@ -223,6 +224,7 @@ async def run_pdf_question_pipeline(
     publish: RecordPublisher | None = None,
     progress_callback: Callable[[dict[str, Any]], Any] | None = None,
     queue_capacity: int = 2,
+    collect_results: bool = True,
 ) -> list[dict[str, Any]]:
     """Run the built-in question detector through progressive PDF processing."""
     from docintel.question_detection import QuestionBoundaryPolicy
