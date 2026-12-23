@@ -379,11 +379,11 @@ def _cross_page_visual_units(
             metadata = first_unit.extraction.metadata
             associations.append(SourceUnit(
                 unit_id=block_id,
-                index=(first_number - 1) * 1_000_000 + 999_999,
+                index=second_page.index * 1_000_000 - 1,
                 source_kind="cross_page_visual_composite" if reconstructed
                 else "cross_page_visual_review",
                 location={
-                    "page_number": first_number,
+                    "page_number": second_number,
                     "source_pages": [first_number, second_number],
                     "fragment_ids": list(fragment_ids),
                     "association_status": result.status,
@@ -423,8 +423,13 @@ def iter_pdf_content_block_units(
     composite is emitted as an additional logical visual unit; uncertain
     candidates are emitted as review units. Only one adjacent page is buffered.
     """
+    # Read one predecessor page as boundary context on resume. Its original
+    # units are not replayed; only an association crossing into start_page can
+    # be regenerated, so a checkpoint at page N does not hide a visual split
+    # between N-1 and N.
+    read_start_page = max(1, start_page - 1)
     pages = iter_pdf_page_units(
-        source_path, backend=backend, start_page=start_page,
+        source_path, backend=backend, start_page=read_start_page,
         progress_callback=progress_callback,
     )
     previous = _next_or_end(pages)
@@ -434,13 +439,16 @@ def iter_pdf_content_block_units(
     while current is not None:
         previous_units = _pdf_page_content_units(previous, progress_callback)
         current_units = _pdf_page_content_units(current, progress_callback)
-        yield from previous_units
-        yield from _cross_page_visual_units(
-            previous, current, previous_units, current_units, progress_callback
-        )
+        if int(previous.location["page_number"]) >= start_page:
+            yield from previous_units
+        if int(current.location["page_number"]) >= start_page:
+            yield from _cross_page_visual_units(
+                previous, current, previous_units, current_units, progress_callback
+            )
         previous = current
         current = _next_or_end(pages)
-    yield from _pdf_page_content_units(previous, progress_callback)
+    if int(previous.location["page_number"]) >= start_page:
+        yield from _pdf_page_content_units(previous, progress_callback)
 
 
 def _next_or_end(iterator: Iterator[SourceUnit]) -> SourceUnit | None:
