@@ -24,6 +24,7 @@ class VisualFragment:
     page_width: float | None = None
     page_height: float | None = None
     coordinate_origin: str | None = None
+    page_rotation: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +67,20 @@ def _page_edge_candidate(
         return True
     if first.page_height is None or second.page_height is None:
         return True
+    if first.page_rotation % 360 or second.page_rotation % 360:
+        # A rotated page changes which displayed edge contains the continuation.
+        # Require both fragments to touch a page edge, then let feature geometry
+        # decide; do not infer a merge from rotated page adjacency.
+        def touches_edge(fragment: VisualFragment) -> bool:
+            if fragment.bounding_box is None or not fragment.page_width or not fragment.page_height:
+                return True
+            left, top, right, bottom = fragment.bounding_box
+            width, height = fragment.page_width, fragment.page_height
+            return min(
+                left / width, (width - right) / width,
+                top / height, (height - bottom) / height,
+            ) <= edge_fraction
+        return touches_edge(first) and touches_edge(second)
     origin = (first.coordinate_origin or second.coordinate_origin or "").upper()
     if "BOTTOMLEFT" in origin or "BOTTOM_LEFT" in origin:
         # Docling bottom-left coordinates: the lower edge has a small y value.
