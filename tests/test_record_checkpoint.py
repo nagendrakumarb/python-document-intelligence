@@ -152,3 +152,22 @@ def test_legacy_embedded_records_migrate_to_individual_files(tmp_path) -> None:
     assert restored.records[0]["payload"] == {"text": "previously saved"}
     assert json.loads(checkpoint.read_text(encoding="utf-8"))["checkpoint_version"] == 2
     assert json.loads(checkpoint.read_text(encoding="utf-8"))["records"] == ["legacy-1"]
+
+
+def test_orphan_record_file_is_adopted_after_interrupted_manifest_commit(tmp_path) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("document", encoding="utf-8")
+    checkpoint = tmp_path / "records.json"
+    store = RecordCheckpointStore(checkpoint, source)
+    record = {
+        "record_id": "orphan-1",
+        "unit_ids": ["unit-0"],
+        "payload": {"text": "durably written before manifest update"},
+    }
+    store._write_record_file(record)
+
+    store.commit_record("orphan-1", ["unit-0"], record["payload"], 1)
+
+    restored = RecordCheckpointStore(checkpoint, source)
+    assert restored.completed_record_count == 1
+    assert list(restored.iter_records()) == [record]
