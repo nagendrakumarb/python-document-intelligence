@@ -8,8 +8,8 @@ import re
 from typing import Any
 
 from docintel.record_assembler import RecordBoundary
-from docintel.source_units import SourceUnit
 from docintel.cross_page_visuals import VisualFragment, associate_visual_fragments
+from docintel.source_units import SourceUnit
 
 _QUESTION_START = re.compile(
     r"^\s*(?:(?:question|q)\s*(?P<keyword_number>\d{1,4})(?:\s*[.)/:\-]\s*|\s+|$)|(?P<number>\d{1,4})\s*[.)/:\-]\s*)(?P<content>.*)$",
