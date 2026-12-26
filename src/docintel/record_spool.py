@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -50,6 +51,15 @@ class RecordUnitSpool:
     def _filename(unit: SourceUnit) -> str:
         identity = hashlib.sha256(unit.unit_id.encode("utf-8")).hexdigest()[:16]
         return f"unit-{unit.index:020d}-{identity}.json"
+
+    def new_sibling(self) -> RecordUnitSpool:
+        """Create a fresh, isolated spool beside this one.
+
+        Index-derived names can collide after checkpoint resume, allowing a
+        committed record cleanup to remove its successor's pending units.
+        """
+        directory = Path(tempfile.mkdtemp(prefix="active-", dir=self.directory.parent))
+        return RecordUnitSpool(directory)
 
     def append(self, unit: SourceUnit) -> Path:
         """Durably append a unit; identical retries are idempotent."""
