@@ -93,16 +93,20 @@ async def run_document_record_pipeline(
                 break
             if unit.unit_id in checkpoint.completed_units:
                 continue
-            for task in assembler.add(unit):
+            tasks = assembler.add(unit)
+            for task in tasks:
                 yield task
             checkpoint.save_pending_record(
                 assembler.pending_state(),
                 completed_unit_id=unit.unit_id,
                 next_unit_index=unit.index + 1,
             )
-        for task in assembler.flush():
+            assembler.checkpoint_saved()
+        final_tasks = assembler.flush()
+        for task in final_tasks:
             yield task
         checkpoint.save_pending_record(assembler.pending_state())
+        assembler.checkpoint_saved()
 
     return await run_record_pipeline(
         producer,
@@ -163,9 +167,11 @@ async def run_pdf_record_pipeline(
             checkpoint=checkpoint,
         ):
             yield task
-        for task in assembler.flush():
+        final_tasks = assembler.flush()
+        for task in final_tasks:
             yield task
         checkpoint.save_pending_record(assembler.pending_state())
+        assembler.checkpoint_saved()
 
     return await run_record_pipeline(
         producer,
