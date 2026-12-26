@@ -230,7 +230,7 @@ def extract_questions_jsonl_with_progress(
             },
             ensure_ascii=False,
         )
-    except Exception as exc:
+    except (DocumentIntelligenceError, OSError, ValueError, ImportError, RuntimeError, TypeError) as exc:
         # Keep the full Python failure at the in-process bridge boundary.
         # A .NET caller otherwise receives only a short message and cannot
         # distinguish an ordering violation from an extraction/runtime fault.
