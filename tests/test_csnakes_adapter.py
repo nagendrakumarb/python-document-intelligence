@@ -398,3 +398,40 @@ def test_progressive_bridge_marks_missing_raw_page_payload_as_failure(monkeypatc
     assert "without raw_extraction" in result["error"]["message"]
     assert missing_event["_diagnostic"]["raw_extraction_status"] == "missing"
 
+
+
+def test_progressive_bridge_preserves_failure_traceback_and_runtime_identity(monkeypatch, tmp_path):
+    """A failed PDF pipeline returns enough context to diagnose the in-process runtime."""
+    source_path = tmp_path / "ordering-failure.pdf"
+    source_path.write_bytes(b"pdf-source")
+
+    async def failing_pipeline(source_path, checkpoint_path, handler, **kwargs):
+        raise ValueError(
+            "Source units must be supplied in increasing index order. "
+            "{'incoming_index': 7, 'expected_min_index': 8, "
+            "'previous_unit_id': 'pdf:1:block:4'}"
+        )
+
+    monkeypatch.setattr(
+        "docintel.incremental.run_document_question_pipeline",
+        failing_pipeline,
+        raising=False,
+    )
+    result = json.loads(
+        csnakes_adapter.extract_questions_jsonl_with_progress(
+            str(source_path),
+            str(tmp_path / "ordering-events.jsonl"),
+            str(tmp_path / "stop"),
+            str(tmp_path / "ordering-checkpoint.json"),
+        )
+    )
+
+    error = result["error"]
+    assert result["success"] is False
+    assert error["type"] == "ValueError"
+    assert "incoming_index" in error["message"]
+    assert "Source units must be supplied" in error["traceback"]
+    assert "ValueError" in error["traceback"]
+    assert error["runtime"]["adapter"]["path"].endswith("csnakes_adapter.py")
+    assert error["runtime"]["source_units"]["path"].endswith("source_units.py")
+    assert error["runtime"]["python_version"]
