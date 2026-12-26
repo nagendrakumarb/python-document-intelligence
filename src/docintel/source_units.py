@@ -715,6 +715,7 @@ async def iter_pdf_record_tasks(
                     completed_unit_id=f"pdf:{page_number}",
                     next_unit_index=zero_based_index + 1,
                 )
+                assembler.checkpoint_saved()
             except Exception as exc:
                 report({
                     "stage": "page_checkpoint_failed",
@@ -789,6 +790,14 @@ async def iter_pdf_record_tasks(
                 ),
             })
             continue
+        if unit.unit_id in completed_unit_ids:
+            report({
+                "stage": "source_unit_skipped_checkpoint_complete",
+                "page": page_number,
+                "source_unit_id": unit.unit_id,
+                "detail": f"Page {page_number}: skipped previously checkpointed source unit {unit.unit_id}.",
+            })
+            continue
         if current_page is not None and page_number != current_page:
             await save_page(current_page, int(page_index), current_page_records)
             current_page_records = 0
@@ -841,6 +850,13 @@ async def iter_pdf_record_tasks(
         })
         for task in tasks:
             yield task
+        if checkpoint is not None:
+            checkpoint.save_pending_record(
+                assembler.pending_state(),
+                completed_unit_id=unit.unit_id,
+                next_unit_index=unit.index + 1,
+            )
+            assembler.checkpoint_saved()
 
     if current_page is not None and page_index is not None:
         final_tasks = assembler.flush()

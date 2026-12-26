@@ -108,10 +108,10 @@ class RecordUnitSpool:
                 extraction=extraction_from_dict(payload["extraction"]),
             )
 
-    def move_units(
+    def copy_units(
         self, unit_refs: tuple[tuple[str, int], ...], destination: RecordUnitSpool
     ) -> None:
-        """Move selected units to another spool without loading their payloads."""
+        """Copy units into an independently owned record spool."""
         destination.directory.mkdir(parents=True, exist_ok=True)
         for unit_id, index in unit_refs:
             identity = hashlib.sha256(unit_id.encode("utf-8")).hexdigest()[:16]
@@ -122,9 +122,13 @@ class RecordUnitSpool:
             if target.exists():
                 if target.read_bytes() != source.read_bytes():
                     raise ValueError(f"Conflicting spooled source unit: {unit_id}")
-                source.unlink()
             else:
-                os.replace(source, target)
+                temporary = target.with_name(target.name + ".tmp")
+                try:
+                    temporary.write_bytes(source.read_bytes())
+                    os.replace(temporary, target)
+                finally:
+                    temporary.unlink(missing_ok=True)
 
     def discard_units(self, unit_refs: tuple[tuple[str, int], ...]) -> None:
         """Discard selected source units, for example preamble before a record."""

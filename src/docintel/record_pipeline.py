@@ -115,6 +115,10 @@ async def run_record_pipeline(
                 if task.source_spool_directory is not None:
                     task_data["source_spool_directory"] = task.source_spool_directory
                 if checkpoint is not None and not checkpoint.enqueue_task(task_data):
+                    if task.source_spool_directory is not None:
+                        from docintel.record_spool import RecordUnitSpool
+
+                        RecordUnitSpool(task.source_spool_directory).clear()
                     await emit("record_dispatch_suppressed", record_id=task.record_id, reason="checkpoint already contains this record")
                     continue
                 await emit("record_queued", record_id=task.record_id, unit_ids=list(task.unit_ids), queue_size=queue.qsize())

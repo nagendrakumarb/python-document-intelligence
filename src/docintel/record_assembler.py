@@ -75,6 +75,7 @@ class IncrementalRecordAssembler:
         self._event_callback = event_callback
         self._spool = spool
         self._pending_refs: list[tuple[str, int]] = []
+        self._committed_spool_refs: list[tuple[str, int]] = []
 
     def _emit(self, stage: str, **details: Any) -> None:
         if self._event_callback is None:
@@ -187,18 +188,17 @@ class IncrementalRecordAssembler:
                         payload_builder(record_spool.iter_units(refs), boundary)
                         if callable(payload_builder) else boundary.payload
                     )
-                    next_spool = record_spool.new_sibling()
-                    if remaining_refs:
-                        record_spool.move_units(remaining_refs, next_spool)
+                    task_spool = record_spool.new_sibling()
+                    record_spool.copy_units(refs, task_spool)
                     tasks.append(RecordTask(
                         record_id=boundary.record_id,
                         unit_ids=tuple(item[0] for item in refs),
                         payload=payload,
                         next_unit_index=refs[-1][1] + 1,
-                        source_spool_directory=str(record_spool.directory),
+                        source_spool_directory=str(task_spool.directory),
                     ))
                     self._pending_refs = list(remaining_refs)
-                    self._spool = next_spool
+                    self._committed_spool_refs.extend(refs)
                     self._emit(
                         "record_boundary_emitted",
                         record_id=boundary.record_id,
@@ -293,19 +293,27 @@ class IncrementalRecordAssembler:
                 payload_builder(self._spool.iter_units(refs), boundary)
                 if callable(payload_builder) else boundary.payload
             )
+            task_spool = self._spool.new_sibling()
+            self._spool.copy_units(refs, task_spool)
             self._pending_refs.clear()
+            self._committed_spool_refs.extend(refs)
             task = RecordTask(
                 record_id=boundary.record_id,
                 unit_ids=tuple(item[0] for item in refs),
                 payload=payload,
                 next_unit_index=refs[-1][1] + 1,
-                source_spool_directory=str(self._spool.directory),
+                source_spool_directory=str(task_spool.directory),
             )
-            self._spool = self._spool.new_sibling()
             return (task,)
         if boundary.consumed_unit_count != len(self._pending_units):
             raise ValueError("A finalizer must consume all pending source units.")
         return self._tasks_from_boundaries((boundary,))
+
+    def checkpoint_saved(self) -> None:
+        """Prune consumed units only after the replacement state is durable."""
+        if self._spool is not None and self._committed_spool_refs:
+            self._spool.discard_units(tuple(self._committed_spool_refs))
+            self._committed_spool_refs.clear()
 
     def pending_state(self) -> dict[str, Any]:
         """Serialize unfinished source units for durable pause/resume."""
