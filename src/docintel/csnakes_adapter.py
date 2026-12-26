@@ -14,6 +14,7 @@ import platform
 import hashlib
 import sys
 import threading
+import traceback
 import uuid
 from pathlib import Path
 from dataclasses import asdict
@@ -229,12 +230,20 @@ def extract_questions_jsonl_with_progress(
             },
             ensure_ascii=False,
         )
-    except (DocumentIntelligenceError, OSError, ValueError, ImportError, RuntimeError) as exc:
+    except Exception as exc:
+        # Keep the full Python failure at the in-process bridge boundary.
+        # A .NET caller otherwise receives only a short message and cannot
+        # distinguish an ordering violation from an extraction/runtime fault.
         return json.dumps(
             {
                 "success": False,
                 "bridge_version": BRIDGE_VERSION,
-                "error": {"type": type(exc).__name__, "message": str(exc)},
+                "error": {
+                    "type": type(exc).__name__,
+                    "message": str(exc),
+                    "traceback": traceback.format_exc(),
+                    "runtime": runtime,
+                },
             },
             ensure_ascii=False,
         )
