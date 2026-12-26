@@ -854,7 +854,6 @@ async def iter_pdf_record_tasks(
             checkpoint.save_pending_record(
                 assembler.pending_state(),
                 completed_unit_id=unit.unit_id,
-                next_unit_index=unit.index + 1,
             )
             assembler.checkpoint_saved()
 

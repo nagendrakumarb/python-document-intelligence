@@ -1037,12 +1037,13 @@ def test_spooled_stateful_assembler_restores_without_loading_pending_payloads(tm
     task = tasks[0]
     assert task.record_id == "spooled-record"
     assert task.unit_ids == ("spooled:1", "spooled:2")
-    assert task.source_spool_directory == str(spool.directory)
+    assert task.source_spool_directory != str(spool.directory)
     assert [unit.unit_id for unit in RecordUnitSpool(task.source_spool_directory).iter_units()] == [
         "spooled:1",
         "spooled:2",
     ]
     assert restored.pending_state()["spooled_unit_refs"] == []
+    restored.checkpoint_saved()
 
 
 def test_record_commit_clears_only_its_spool_after_durable_checkpoint(tmp_path: Path):
@@ -1163,6 +1164,8 @@ def test_spooled_stateful_boundary_closes_prefix_and_retains_next_record(tmp_pat
     ]
     pending = assembler.pending_state()
     assert [item["unit_id"] for item in pending["spooled_unit_refs"]] == ["record:next"]
+    assert pending["spool_directory"] == str(first_spool.directory)
+    assembler.checkpoint_saved()
     assert [unit.unit_id for unit in RecordUnitSpool(pending["spool_directory"]).iter_units()] == [
         "record:next",
     ]
