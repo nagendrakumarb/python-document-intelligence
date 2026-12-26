@@ -168,7 +168,7 @@ def extract_questions_jsonl_with_progress(
             })
         event["_diagnostic"] = diagnostic
         write_event(event)
-        if stop_file.exists():
+        if stop_file.exists() and stop_limit is None:
             raise _StopRequested()
         return True
 
@@ -176,10 +176,25 @@ def extract_questions_jsonl_with_progress(
         return {"record_id": task.record_id, **task.payload}
 
     completed_this_run = [0]
+    # A stop file may contain "record_limit=N" to request an exact number
+    # of newly completed records. An empty/other stop marker retains the
+    # legacy safe-source-unit stop behavior.
+    stop_limit: int | None = None
+    if stop_file.exists():
+        marker_text = stop_file.read_text(encoding="utf-8").strip()
+        if marker_text.startswith("record_limit="):
+            try:
+                stop_limit = max(1, int(marker_text.partition("=")[2]))
+            except ValueError as exc:
+                raise ValueError("Invalid record limit in stop marker.") from exc
 
     def publish(record: dict[str, Any]) -> None:
         completed_this_run[0] += 1
         write_event({"event": "record_completed", "record": record})
+        # Publication occurs only after the record checkpoint is committed.
+        # Raising here therefore stops at an exact, durable record boundary.
+        if stop_limit is not None and completed_this_run[0] >= stop_limit:
+            raise _StopRequested()
 
     try:
         from docintel.record_checkpoint import RecordCheckpointStore
