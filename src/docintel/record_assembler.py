@@ -187,9 +187,7 @@ class IncrementalRecordAssembler:
                         payload_builder(record_spool.iter_units(refs), boundary)
                         if callable(payload_builder) else boundary.payload
                     )
-                    next_spool = RecordUnitSpool(
-                        record_spool.directory.parent / f"active-{self._next_unit_index}"
-                    )
+                    next_spool = record_spool.new_sibling()
                     if remaining_refs:
                         record_spool.move_units(remaining_refs, next_spool)
                     tasks.append(RecordTask(
@@ -303,9 +301,7 @@ class IncrementalRecordAssembler:
                 next_unit_index=refs[-1][1] + 1,
                 source_spool_directory=str(self._spool.directory),
             )
-            self._spool = RecordUnitSpool(
-                self._spool.directory.parent / f"active-{self._next_unit_index}"
-            )
+            self._spool = self._spool.new_sibling()
             return (task,)
         if boundary.consumed_unit_count != len(self._pending_units):
             raise ValueError("A finalizer must consume all pending source units.")
