@@ -749,7 +749,11 @@ class QuestionBoundaryPolicy:
     def pending_record_start_unit_id(self) -> str | None:
         if self._active_start_unit_id is not None:
             return self._active_start_unit_id
-        if self._page_visual_count == 1 and self._page_visual_valid:
+        if (
+            self._page_visual_count == 1
+            and self._page_visual_valid
+            and not self._page_has_text
+        ):
             return self._page_visual_unit_id
         return None
 
