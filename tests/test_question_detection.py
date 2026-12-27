@@ -569,3 +569,63 @@ def test_stateful_question_ordinals_are_sequential_not_copied_from_source_labels
     emitted.extend(assembler.flush())
 
     assert [record.payload["ordinal"] for record in emitted] == [1, 2, 3]
+
+def test_stateful_policy_emits_sparse_text_multi_visual_pages_as_reviewable_candidates(tmp_path):
+    def page_unit(index, page, kind, asset=None, text=""):
+        return _unit(
+            index,
+            text,
+            kind=kind,
+            asset=asset,
+            page_number=page,
+        )
+
+    units = (
+        page_unit(0, 1, "text", text="17"),
+        page_unit(1, 1, "image", "puzzle-a"),
+        page_unit(2, 1, "image", "puzzle-b"),
+        page_unit(3, 1, "image", "puzzle-c"),
+        page_unit(4, 2, "text", text="23"),
+        page_unit(5, 2, "image", "puzzle-d"),
+        page_unit(6, 2, "image", "puzzle-e"),
+        page_unit(7, 2, "image", "puzzle-f"),
+    )
+    spool = RecordUnitSpool(tmp_path / "sparse-visual-pages" / "active")
+    assembler = IncrementalRecordAssembler(QuestionBoundaryPolicy(), spool=spool)
+
+    first = []
+    for unit in units[:4]:
+        first.extend(assembler.add(unit))
+    assert first == ()
+
+    second = assembler.add(units[4])
+    assert len(second) == 1
+    assert second[0].payload["representation"] == "combined"
+    assert second[0].payload["text"] == "17"
+    assert [image["id"] for image in second[0].payload["images"]] == [
+        "puzzle-a", "puzzle-b", "puzzle-c"
+    ]
+    assert second[0].payload["requires_human_review"] is True
+    assert second[0].payload["boundary_confidence"] == "page_visual_candidate"
+
+    for unit in units[5:]:
+        assert assembler.add(unit) == ()
+    trailing = assembler.flush()
+    assert len(trailing) == 1
+    assert [image["id"] for image in trailing[0].payload["images"]] == [
+        "puzzle-d", "puzzle-e", "puzzle-f"
+    ]
+    assert trailing[0].payload["text"] == "23"
+
+
+def test_sparse_text_with_too_few_visuals_is_not_promoted():
+    units = (
+        _unit(0, "Olawale"),
+        _unit(1, kind="image", asset="profile-photo"),
+        _unit(2, "Following", page_number=2),
+    )
+    assembler = IncrementalRecordAssembler(QuestionBoundaryPolicy())
+    for unit in units:
+        assert assembler.add(unit) == ()
+    assert assembler.flush() == ()
+

@@ -551,6 +551,8 @@ class QuestionBoundaryPolicy:
         self._page_visual_record_id: str | None = None
         self._page_visual_offset = 0
         self._page_visual_valid = False
+        self._page_first_unit_id: str | None = None
+        self._page_text_characters = 0
 
     @staticmethod
     def _page_of(unit: SourceUnit) -> int | None:
@@ -616,35 +618,108 @@ class QuestionBoundaryPolicy:
         return False
 
     @staticmethod
-    def _valid_single_visual(unit: SourceUnit) -> bool:
+    def _valid_visual_unit(unit: SourceUnit) -> bool:
         visuals = [
             metadata for metadata, _ in _block_text(unit)
             if metadata.get("kind") in {"image", "visual", "composite"}
             and not _is_decorative_visual(metadata)
         ]
-        if len(visuals) != 1 or len(unit.extraction.images) != 1:
+        if not visuals:
             return False
-        asset_id = visuals[0].get("asset_id") or visuals[0].get("block_id")
-        return any(
-            str(image.get("id") or "") == str(asset_id)
-            and bool(image.get("data_base64"))
+        available = {
+            str(image.get("id") or "")
             for image in unit.extraction.images
+            if image.get("data_base64")
+        }
+        return all(
+            str(metadata.get("asset_id") or metadata.get("block_id")) in available
+            for metadata in visuals
         )
+
+    @classmethod
+    def _valid_single_visual(cls, unit: SourceUnit) -> bool:
+        visuals = [
+            metadata for metadata, _ in _block_text(unit)
+            if metadata.get("kind") in {"image", "visual", "composite"}
+            and not _is_decorative_visual(metadata)
+        ]
+        return len(visuals) == 1 and len(unit.extraction.images) == 1 and cls._valid_visual_unit(unit)
 
     def _reset_page(self, page: int | None) -> None:
         self._page_number = page
         self._page_unit_count = 0
         self._page_has_text = False
+        self._page_text_characters = 0
         self._page_visual_count = 0
         self._page_visual_unit_id = None
         self._page_visual_record_id = None
         self._page_visual_offset = 0
         self._page_visual_valid = False
+        self._page_first_unit_id = None
 
-    def _finish_page(self) -> None:
-        # Infer an unlabelled visual-only record only after seeing the whole
-        # page. Consecutive visual-only pages remain continuations of the same
-        # active visual record instead of being split at page boundaries.
+    def _page_is_visual_candidate(self) -> bool:
+        # Image-heavy puzzle layouts often contain small labels, numbers and
+        # incidental OCR/text fragments. Requiring a completely text-free page
+        # silently loses those questions. Promote a page as one reviewable
+        # visual-first candidate when several original visuals are present,
+        # all assets are available, and accompanying text remains sparse.
+        return (
+            self._page_number is not None
+            and self._page_visual_count >= 3
+            and self._page_visual_valid
+            and self._page_text_characters <= 500
+        )
+
+    def _finish_page(self, *, close_visual_record: bool = True) -> RecordBoundary | None:
+        # First close a visual candidate from the preceding page. This keeps
+        # adjacent image-heavy pages independently reviewable instead of
+        # accumulating an entire illustrated PDF into one pending record.
+        if close_visual_record and self._active_record_id is not None and self._active_visual_only:
+            boundary = RecordBoundary(
+                record_id=self._active_record_id,
+                payload={
+                    "ordinal": self._active_ordinal,
+                    "boundary_confidence": "page_visual_candidate",
+                },
+                consumed_unit_count=self._active_unit_count,
+            )
+            self._active_record_id = None
+            self._active_start_unit_id = None
+            self._active_unit_count = 0
+            self._active_ordinal = 0
+            self._active_visual_only = False
+            return boundary
+
+        # Infer an unlabelled visual-first record only after seeing the whole
+        # page. Keep sparse labels and incidental text with the original images.
+        if (
+            self._active_record_id is None
+            and self._page_is_visual_candidate()
+            and self._page_first_unit_id is not None
+        ):
+            self._active_record_id = self._page_visual_record_id or _stable_record_id(())
+            self._active_start_unit_id = self._page_first_unit_id
+            self._active_unit_count = self._page_unit_count
+            self._active_ordinal = self._next_ordinal
+            self._next_ordinal += 1
+            self._active_visual_only = True
+            if close_visual_record:
+                boundary = RecordBoundary(
+                    record_id=self._active_record_id,
+                    payload={
+                        "ordinal": self._active_ordinal,
+                        "boundary_confidence": "page_visual_candidate",
+                    },
+                    consumed_unit_count=self._active_unit_count,
+                )
+                self._active_record_id = None
+                self._active_start_unit_id = None
+                self._active_unit_count = 0
+                self._active_ordinal = 0
+                self._active_visual_only = False
+                return boundary
+
+        # Preserve the original single-image visual-only behavior.
         if (
             self._active_record_id is None
             and self._page_number is not None
@@ -660,6 +735,22 @@ class QuestionBoundaryPolicy:
             self._active_ordinal = self._next_ordinal
             self._next_ordinal += 1
             self._active_visual_only = True
+            if close_visual_record:
+                boundary = RecordBoundary(
+                    record_id=self._active_record_id,
+                    payload={
+                        "ordinal": self._active_ordinal,
+                        "boundary_confidence": "page_visual_candidate",
+                    },
+                    consumed_unit_count=self._active_unit_count,
+                )
+                self._active_record_id = None
+                self._active_start_unit_id = None
+                self._active_unit_count = 0
+                self._active_ordinal = 0
+                self._active_visual_only = False
+                return boundary
+        return None
 
     @property
     def pending_record_start_unit_id(self) -> str | None:
@@ -671,13 +762,16 @@ class QuestionBoundaryPolicy:
 
     def feed(self, unit: SourceUnit) -> tuple[RecordBoundary, ...]:
         page = self._page_of(unit)
-        boundaries: tuple[RecordBoundary, ...] = ()
+        page_boundary: RecordBoundary | None = None
         if self._page_number is not None and page is not None and page != self._page_number:
-            self._finish_page()
+            page_boundary = self._finish_page()
             self._reset_page(page)
         elif self._page_number is None:
             self._reset_page(page)
+        boundaries: tuple[RecordBoundary, ...] = (page_boundary,) if page_boundary is not None else ()
 
+        if self._page_unit_count == 0:
+            self._page_first_unit_id = unit.unit_id
         text_marker = self._text_marker(unit)
         explicit_visual = self._explicit_visual(unit)
         if text_marker is not None:
@@ -723,20 +817,25 @@ class QuestionBoundaryPolicy:
             self._active_unit_count += 1
 
         self._page_unit_count += 1
+        unit_has_visual = False
         for metadata, text in _block_text(unit):
             if text.strip():
                 self._page_has_text = True
+                self._page_text_characters += len(text.strip())
             if metadata.get("kind") in {"image", "visual", "composite"} and not _is_decorative_visual(metadata):
+                unit_has_visual = True
                 self._page_visual_count += 1
                 if self._page_visual_count == 1:
                     self._page_visual_unit_id = unit.unit_id
                     self._page_visual_record_id = _stable_record_id((unit,))
                     self._page_visual_offset = self._page_unit_count - 1
-                    self._page_visual_valid = self._valid_single_visual(unit)
+                    self._page_visual_valid = self._valid_visual_unit(unit)
+                else:
+                    self._page_visual_valid = self._page_visual_valid and self._valid_visual_unit(unit)
         return boundaries
 
     def finish(self) -> RecordBoundary | None:
-        self._finish_page()
+        self._finish_page(close_visual_record=False)
         if self._active_record_id is None or self._active_unit_count == 0:
             return None
         return RecordBoundary(
@@ -774,6 +873,8 @@ class QuestionBoundaryPolicy:
             "page_visual_record_id": self._page_visual_record_id,
             "page_visual_offset": self._page_visual_offset,
             "page_visual_valid": self._page_visual_valid,
+            "page_first_unit_id": self._page_first_unit_id,
+            "page_text_characters": self._page_text_characters,
         }
 
     def restore(self, state: dict[str, Any]) -> None:
@@ -790,6 +891,8 @@ class QuestionBoundaryPolicy:
         self._page_visual_record_id = state.get("page_visual_record_id")
         self._page_visual_offset = int(state.get("page_visual_offset", 0))
         self._page_visual_valid = bool(state.get("page_visual_valid", False))
+        self._page_first_unit_id = state.get("page_first_unit_id")
+        self._page_text_characters = int(state.get("page_text_characters", 0))
         fallback_next = self._active_ordinal + (1 if self._active_record_id is not None else 0)
         self._next_ordinal = max(
             self._next_ordinal,
