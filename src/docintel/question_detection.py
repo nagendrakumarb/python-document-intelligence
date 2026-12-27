@@ -18,7 +18,7 @@ _QUESTION_START = re.compile(
     re.IGNORECASE,
 )
 _OPTION_LINE = re.compile(r"^\s*\(?[A-Ha-h]\)?[.)]\s+")
-_INLINE_OPTION = re.compile(r"(?<![A-Za-z0-9])\\(?([A-Ha-h])\\)?[.)]\\s+")
+_INLINE_OPTION = re.compile(r"(?<![A-Za-z0-9])\(?([A-Ha-h])\)?[.)]\s+")
 _ANSWER_LINE = re.compile(r"^\s*(?:correct\s+answer|answer|ans)\s*[:.)\-]", re.IGNORECASE)
 _EXPLANATION_LINE = re.compile(r"^\s*(?:explanation|solution|reason)\s*[:.)\-]", re.IGNORECASE)
 
