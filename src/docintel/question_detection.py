@@ -697,11 +697,12 @@ class QuestionBoundaryPolicy:
         # all assets are available, and accompanying text remains sparse.
         # A backend may link image assets to text blocks without exposing
         # standalone image ContentBlocks. Count the actual page assets as well.
-        visual_count = max(self._page_visual_count, len(self._page_asset_ids))
+        standalone_visual_candidate = self._page_visual_count >= 3
+        linked_asset_candidate = self._page_visual_count == 0 and bool(self._page_asset_ids)
         assets_valid = self._page_visual_valid if self._page_visual_count else self._page_assets_valid
         return (
             self._page_number is not None
-            and visual_count >= 1
+            and (standalone_visual_candidate or linked_asset_candidate)
             and assets_valid
             and self._page_text_characters <= 500
         )
