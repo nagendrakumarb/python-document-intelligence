@@ -373,7 +373,7 @@ def _reconstruct_cross_page_visuals(units, images, blocks, visual_ids) -> None:
 
 def _extract_options(lines: list[str]) -> list[str]:
     """Extract labelled choices even when PDF/OCR flattens them onto one line."""
-    combined = "\\n".join(line.strip() for line in lines if line.strip())
+    combined = "\n".join(line.strip() for line in lines if line.strip())
     matches = list(_INLINE_OPTION.finditer(combined))
     if len(matches) < 2:
         return []
