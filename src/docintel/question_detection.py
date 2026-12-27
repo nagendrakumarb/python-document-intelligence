@@ -395,8 +395,14 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
             and not _is_decorative_visual(metadata)
             and (metadata.get("asset_id") or metadata.get("block_id"))
         }
+        if confidence == "page_visual_candidate":
+            referenced_asset_ids.update(
+                str(image.get("id") or image.get("asset_id") or "")
+                for image in unit.extraction.images
+                if image.get("id") or image.get("asset_id")
+            )
         for image in unit.extraction.images:
-            image_id = str(image.get("id") or "")
+            image_id = str(image.get("id") or image.get("asset_id") or "")
             if image_id and image_id in referenced_asset_ids and image_id not in seen_images:
                 encoded = str(image.get("data_base64") or "")
                 try:
@@ -413,6 +419,27 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
                     "id": image_id,
                     "source_page": unit.location.get("page_number"),
                 })
+                if confidence == "page_visual_candidate" and not any(
+                    str(block.get("asset_id") or block.get("block_id") or "") == image_id
+                    for block in blocks
+                ):
+                    visual_ids.append(image_id)
+                    blocks.append({
+                        "block_id": image_id,
+                        "kind": "visual",
+                        "source": {
+                            "page_number": unit.location.get("page_number"),
+                            "source_region": image.get("source_region"),
+                            "bounding_box": image.get("bounding_box"),
+                        },
+                        "asset_id": image_id,
+                        "attributes": {
+                            "semantic_role": "question_visual",
+                            "candidate_origin": "linked_page_asset",
+                            "requires_human_review": True,
+                        },
+                        "text": "",
+                    })
 
     _reconstruct_cross_page_visuals(units, images, blocks, visual_ids)
 
@@ -554,6 +581,8 @@ class QuestionBoundaryPolicy:
         self._page_visual_valid = False
         self._page_first_unit_id: str | None = None
         self._page_text_characters = 0
+        self._page_asset_ids: set[str] = set()
+        self._page_assets_valid = True
 
     @staticmethod
     def _page_of(unit: SourceUnit) -> int | None:
@@ -651,6 +680,8 @@ class QuestionBoundaryPolicy:
         self._page_unit_count = 0
         self._page_has_text = False
         self._page_text_characters = 0
+        self._page_asset_ids = set()
+        self._page_assets_valid = True
         self._page_visual_count = 0
         self._page_visual_unit_id = None
         self._page_visual_record_id = None
@@ -664,10 +695,14 @@ class QuestionBoundaryPolicy:
         # silently loses those questions. Promote a page as one reviewable
         # visual-first candidate when several original visuals are present,
         # all assets are available, and accompanying text remains sparse.
+        # A backend may link image assets to text blocks without exposing
+        # standalone image ContentBlocks. Count the actual page assets as well.
+        visual_count = max(self._page_visual_count, len(self._page_asset_ids))
+        assets_valid = self._page_visual_valid if self._page_visual_count else self._page_assets_valid
         return (
             self._page_number is not None
-            and self._page_visual_count >= 3
-            and self._page_visual_valid
+            and visual_count >= 1
+            and assets_valid
             and self._page_text_characters <= 500
         )
 
@@ -816,6 +851,17 @@ class QuestionBoundaryPolicy:
             self._active_unit_count += 1
 
         self._page_unit_count += 1
+        for image in unit.extraction.images:
+            image_id = str(image.get("id") or image.get("asset_id") or "")
+            encoded = str(image.get("data_base64") or "")
+            if image_id and encoded:
+                self._page_asset_ids.add(image_id)
+                try:
+                    self._page_assets_valid = self._page_assets_valid and bool(
+                        base64.b64decode(encoded, validate=True)
+                    )
+                except (binascii.Error, ValueError):
+                    self._page_assets_valid = False
         for metadata, text in _block_text(unit):
             if text.strip():
                 self._page_has_text = True
@@ -873,6 +919,8 @@ class QuestionBoundaryPolicy:
             "page_visual_valid": self._page_visual_valid,
             "page_first_unit_id": self._page_first_unit_id,
             "page_text_characters": self._page_text_characters,
+            "page_asset_ids": sorted(self._page_asset_ids),
+            "page_assets_valid": self._page_assets_valid,
         }
 
     def restore(self, state: dict[str, Any]) -> None:
@@ -892,6 +940,8 @@ class QuestionBoundaryPolicy:
         self._page_visual_valid = bool(state.get("page_visual_valid", False))
         self._page_first_unit_id = state.get("page_first_unit_id")
         self._page_text_characters = int(state.get("page_text_characters", 0))
+        self._page_asset_ids = set(state.get("page_asset_ids", []))
+        self._page_assets_valid = bool(state.get("page_assets_valid", True))
         fallback_next = self._active_ordinal + (1 if self._active_record_id is not None else 0)
         self._next_ordinal = max(
             self._next_ordinal,

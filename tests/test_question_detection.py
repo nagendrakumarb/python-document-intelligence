@@ -629,3 +629,32 @@ def test_sparse_text_with_too_few_visuals_is_not_promoted():
         assert assembler.add(unit) == ()
     assert assembler.flush() == ()
 
+
+
+def test_sparse_page_with_linked_image_asset_emits_review_candidate(tmp_path):
+    from dataclasses import replace
+
+    source = _unit(0, "17", page_number=1)
+    source = replace(
+        source,
+        extraction=replace(
+            source.extraction,
+            images=({"id": "linked-puzzle", "data_base64": "aW1hZ2U="},),
+        ),
+    )
+    next_page = _unit(1, "continuation", page_number=2)
+    assembler = IncrementalRecordAssembler(
+        QuestionBoundaryPolicy(),
+        spool=RecordUnitSpool(tmp_path / "linked-asset" / "active"),
+    )
+
+    assert assembler.add(source) == ()
+    emitted = assembler.add(next_page)
+    assert len(emitted) == 1
+    payload = emitted[0].payload
+    assert payload["boundary_confidence"] == "page_visual_candidate"
+    assert payload["representation"] == "combined"
+    assert payload["images"][0]["id"] == "linked-puzzle"
+    assert payload["visual_asset_ids"] == ["linked-puzzle"]
+    assert payload["requires_human_review"] is True
+    assert any(block["kind"] == "visual" for block in payload["blocks"])
