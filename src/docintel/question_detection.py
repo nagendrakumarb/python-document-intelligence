@@ -872,6 +872,10 @@ class QuestionBoundaryPolicy:
                 self._page_has_text = True
                 self._page_text_characters += len(text.strip())
             if metadata.get("kind") in {"image", "visual", "composite"} and not _is_decorative_visual(metadata):
+                # Ignore non-renderable cross-page stubs. Original image assets remain
+                # attached to their page source units.
+                if not self._valid_visual_unit(unit):
+                    continue
                 self._page_visual_count += 1
                 if self._page_visual_count == 1:
                     self._page_visual_unit_id = unit.unit_id

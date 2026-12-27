@@ -658,3 +658,39 @@ def test_sparse_page_with_linked_image_asset_emits_review_candidate(tmp_path):
     assert payload["visual_asset_ids"] == ["linked-puzzle"]
     assert payload["requires_human_review"] is True
     assert any(block["kind"] == "visual" for block in payload["blocks"])
+
+
+def test_nonrenderable_cross_page_review_stub_does_not_hide_linked_page_candidate(
+    tmp_path,
+):
+    ghost = _unit(
+        0,
+        kind="visual",
+        page_number=1,
+        attributes={
+            "association_status": "review_required",
+            "requires_human_review": True,
+        },
+    )
+    ghost = replace(ghost, source_kind="cross_page_visual_review")
+    linked = _unit(1, "17", page_number=1)
+    linked = replace(
+        linked,
+        extraction=replace(
+            linked.extraction,
+            images=({"id": "linked-puzzle", "data_base64": "aW1hZ2U="},),
+        ),
+    )
+    next_page = _unit(2, "continuation", page_number=2)
+    assembler = IncrementalRecordAssembler(
+        QuestionBoundaryPolicy(),
+        spool=RecordUnitSpool(tmp_path / "review-stub-linked-candidate" / "active"),
+    )
+
+    assert assembler.add(ghost) == ()
+    assert assembler.add(linked) == ()
+    emitted = assembler.add(next_page)
+
+    assert len(emitted) == 1
+    assert emitted[0].payload["boundary_confidence"] == "page_visual_candidate"
+    assert [image["id"] for image in emitted[0].payload["images"]] == ["linked-puzzle"]

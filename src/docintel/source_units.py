@@ -503,7 +503,10 @@ def _cross_page_visual_units(
             # differ. Feature registration handles scale/translation; uncertain
             # geometry is surfaced for review instead of silently rejected.
             fragment_a = VisualFragment(
-                fragment_id=f"p{first_number}:{first_block.block_id}",
+                fragment_id=(
+                    f"p{first_number}:{first_block.block_id}:"
+                f"asset:{first_asset.get('id') or first_asset.get('asset_id')}"
+                ),
                 page_number=first_number,
                 data_base64=first_asset["data_base64"],
                 bounding_box=first_box,
@@ -513,7 +516,10 @@ def _cross_page_visual_units(
                 page_rotation=int(first_page.location.get("page_rotation", 0)),
             )
             fragment_b = VisualFragment(
-                fragment_id=f"p{second_number}:{second_block.block_id}",
+                fragment_id=(
+                    f"p{second_number}:{second_block.block_id}:"
+                f"asset:{second_asset.get('id') or second_asset.get('asset_id')}"
+                ),
                 page_number=second_number,
                 data_base64=second_asset["data_base64"],
                 bounding_box=second_box,
@@ -555,9 +561,7 @@ def _cross_page_visual_units(
                     coordinate_space="page",
                 ),
                 asset_id=asset_id,
-                related_block_ids=tuple(
-                    fragment_id.split(":", 1)[1] for fragment_id in fragment_ids
-                ),
+                related_block_ids=(first_block.block_id, second_block.block_id),
                 attributes=attrs,
             )
             images = ({

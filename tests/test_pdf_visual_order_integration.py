@@ -248,3 +248,84 @@ def test_duplicate_docling_picture_references_emit_one_cross_page_association(tm
     identities = [unit.unit_id for unit in reviews]
 
     assert len(identities) == len(set(identities))
+
+
+def test_same_block_id_with_distinct_assets_gets_distinct_cross_page_identity(
+    tmp_path, monkeypatch,
+):
+    from docintel import source_units
+    from docintel.cross_page_visuals import VisualAssociation
+    from docintel.source_units import SourceUnit
+
+    source = tmp_path / "same-block-distinct-assets.pdf"
+    make_pdf(source)
+    metadata = metadata_for(source)
+
+    def unit(page, index, block_id, asset_id, encoded):
+        block = ContentBlock(
+            block_id=block_id,
+            sequence=0,
+            kind="image",
+            source=SourceLocation(
+                page_number=page,
+                bounding_box=(20, 20, 100, 100),
+                coordinate_space="page",
+                coordinate_origin="TOPLEFT",
+            ),
+            asset_id=asset_id,
+        )
+        return SourceUnit(
+            unit_id=f"pdf:{page}:block:{index}",
+            index=(page - 1) * source_units.PDF_PAGE_INDEX_STRIDE + index,
+            source_kind="pdf_content_block",
+            location={
+                "page_number": page,
+                "page_width": 595,
+                "page_height": 842,
+                "page_rotation": 0,
+                "bounding_box": (20, 20, 100, 100),
+                "coordinate_origin": "TOPLEFT",
+            },
+            extraction=ExtractionResult(
+                metadata=metadata,
+                content_type="pdf",
+                images=({
+                    "id": asset_id,
+                    "mime_type": "image/png",
+                    "data_base64": encoded,
+                },),
+                blocks=(block,),
+                engine="synthetic-test",
+            ),
+        )
+
+    first = unit(1, 0, "same-picture-block", "top-a", "dG9wYQ==")
+    first_alias = unit(1, 1, "same-picture-block", "top-b", "dG9wYg==")
+    second = unit(2, 0, "bottom-picture-block", "bottom-a", "Ym90dG9t")
+    first_page = SourceUnit(
+        "pdf:1", 0, "pdf_page", {"page_number": 1, "page_width": 595,
+        "page_height": 842, "page_rotation": 0}, first.extraction,
+    )
+    second_page = SourceUnit(
+        "pdf:2", 1, "pdf_page", {"page_number": 2, "page_width": 595,
+        "page_height": 842, "page_rotation": 0}, second.extraction,
+    )
+    monkeypatch.setattr(
+        source_units,
+        "associate_visual_fragments",
+        lambda left, right: VisualAssociation(
+            "review_required", 0.2, (left.fragment_id, right.fragment_id),
+            "ambiguous synthetic association",
+        ),
+    )
+
+    associations = source_units._cross_page_visual_units(
+        source, first_page, second_page, [first, first_alias], [second]
+    )
+
+    assert len(associations) == 2
+    assert len({item.unit_id for item in associations}) == 2
+    assert len({tuple(item.location["fragment_ids"]) for item in associations}) == 2
+    assert all("top-a" in item.location["fragment_ids"][0]
+               or "top-b" in item.location["fragment_ids"][0]
+               for item in associations)
