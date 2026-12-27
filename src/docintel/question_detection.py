@@ -741,22 +741,8 @@ class QuestionBoundaryPolicy:
             self._next_ordinal += 1
             self._active_visual_only = True
             self._active_page_candidate = False
-            if close_visual_record:
-                boundary = RecordBoundary(
-                    record_id=self._active_record_id,
-                    payload={
-                        "ordinal": self._active_ordinal,
-                        "boundary_confidence": "page_visual_candidate",
-                    },
-                    consumed_unit_count=self._active_unit_count,
-                )
-                self._active_record_id = None
-                self._active_start_unit_id = None
-                self._active_unit_count = 0
-                self._active_ordinal = 0
-                self._active_visual_only = False
-                self._active_page_candidate = False
-                return boundary
+            # Preserve the established cross-page behavior for a single
+            # text-free visual; only dense multi-visual pages are page-scoped.
         return None
 
     @property
