@@ -543,6 +543,7 @@ class QuestionBoundaryPolicy:
         self._active_unit_count = 0
         self._active_ordinal = 0
         self._active_visual_only = False
+        self._active_page_candidate = False
         self._page_number: int | None = None
         self._page_unit_count = 0
         self._page_has_text = False
@@ -674,7 +675,8 @@ class QuestionBoundaryPolicy:
         # First close a visual candidate from the preceding page. This keeps
         # adjacent image-heavy pages independently reviewable instead of
         # accumulating an entire illustrated PDF into one pending record.
-        if close_visual_record and self._active_record_id is not None and self._active_visual_only:
+        if (close_visual_record and self._active_record_id is not None
+                and self._active_visual_only and self._active_page_candidate):
             boundary = RecordBoundary(
                 record_id=self._active_record_id,
                 payload={
@@ -688,6 +690,7 @@ class QuestionBoundaryPolicy:
             self._active_unit_count = 0
             self._active_ordinal = 0
             self._active_visual_only = False
+            self._active_page_candidate = False
             return boundary
 
         # Infer an unlabelled visual-first record only after seeing the whole
@@ -703,6 +706,7 @@ class QuestionBoundaryPolicy:
             self._active_ordinal = self._next_ordinal
             self._next_ordinal += 1
             self._active_visual_only = True
+            self._active_page_candidate = True
             if close_visual_record:
                 boundary = RecordBoundary(
                     record_id=self._active_record_id,
@@ -717,6 +721,7 @@ class QuestionBoundaryPolicy:
                 self._active_unit_count = 0
                 self._active_ordinal = 0
                 self._active_visual_only = False
+                self._active_page_candidate = False
                 return boundary
 
         # Preserve the original single-image visual-only behavior.
@@ -735,6 +740,7 @@ class QuestionBoundaryPolicy:
             self._active_ordinal = self._next_ordinal
             self._next_ordinal += 1
             self._active_visual_only = True
+            self._active_page_candidate = False
             if close_visual_record:
                 boundary = RecordBoundary(
                     record_id=self._active_record_id,
@@ -749,6 +755,7 @@ class QuestionBoundaryPolicy:
                 self._active_unit_count = 0
                 self._active_ordinal = 0
                 self._active_visual_only = False
+                self._active_page_candidate = False
                 return boundary
         return None
 
@@ -792,6 +799,7 @@ class QuestionBoundaryPolicy:
             self._active_unit_count = 1
             self._active_ordinal = ordinal
             self._active_visual_only = False
+            self._active_page_candidate = False
         elif explicit_visual:
             if self._active_record_id is None or self._active_visual_only:
                 record_id = _stable_record_id((unit,))
@@ -811,6 +819,7 @@ class QuestionBoundaryPolicy:
                 self._active_unit_count = 1
                 self._active_ordinal = page_ordinal
                 self._active_visual_only = True
+                self._active_page_candidate = False
             else:
                 self._active_unit_count += 1
         elif self._active_record_id is not None:
@@ -865,6 +874,7 @@ class QuestionBoundaryPolicy:
             "active_unit_count": self._active_unit_count,
             "active_ordinal": self._active_ordinal,
             "active_visual_only": self._active_visual_only,
+            "active_page_candidate": self._active_page_candidate,
             "page_number": self._page_number,
             "page_unit_count": self._page_unit_count,
             "page_has_text": self._page_has_text,
@@ -883,6 +893,7 @@ class QuestionBoundaryPolicy:
         self._active_unit_count = int(state.get("active_unit_count", 0))
         self._active_ordinal = int(state.get("active_ordinal", 0))
         self._active_visual_only = bool(state.get("active_visual_only", False))
+        self._active_page_candidate = bool(state.get("active_page_candidate", False))
         self._page_number = state.get("page_number")
         self._page_unit_count = int(state.get("page_unit_count", 0))
         self._page_has_text = bool(state.get("page_has_text", False))

@@ -596,7 +596,7 @@ def test_stateful_policy_emits_sparse_text_multi_visual_pages_as_reviewable_cand
     first = []
     for unit in units[:4]:
         first.extend(assembler.add(unit))
-    assert first == ()
+    assert first == []
 
     second = assembler.add(units[4])
     assert len(second) == 1
