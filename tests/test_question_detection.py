@@ -738,3 +738,31 @@ def test_cross_page_visual_association_keeps_page_candidates_in_one_record(tmp_p
     assert [unit["location"]["page_number"] for unit in emitted[0].payload["source_units"]] == [
         1, 1, 1, 2, 2, 2, 2
     ]
+
+
+def test_inline_labelled_options_are_split_into_individual_choices():
+    units = (
+        _unit(0, "1. What should you configure? A. Add an OAuth connection setting "
+                  "B. Enable anonymous access C. Configure CORS rules "
+                  "D. Store passwords directly"),
+        _unit(1, "2. Which service should be used next?"),
+    )
+    completed = detect_question_boundaries(units)
+    assert len(completed) == 1
+    assert completed[0].payload["options"] == [
+        "A. Add an OAuth connection setting",
+        "B. Enable anonymous access",
+        "C. Configure CORS rules",
+        "D. Store passwords directly",
+    ]
+
+
+def test_inline_option_extraction_keeps_unlabelled_question_text_intact():
+    units = (
+        _unit(0, "1. What is the purpose of Azure Bot Service?"),
+        _unit(1, "2. Next question."),
+    )
+    completed = detect_question_boundaries(units)
+    assert len(completed) == 1
+    assert completed[0].payload["options"] == []
+    assert "What is the purpose" in completed[0].payload["text"]
