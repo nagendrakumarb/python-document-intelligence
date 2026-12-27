@@ -495,6 +495,12 @@ def _cross_page_visual_units(
         return exact_source_units
     first_number = int(first_page.location["page_number"])
     second_number = int(second_page.location["page_number"])
+    first_block_counts: dict[str, int] = {}
+    second_block_counts: dict[str, int] = {}
+    for _, block, _ in first_visuals:
+        first_block_counts[block.block_id] = first_block_counts.get(block.block_id, 0) + 1
+    for _, block, _ in second_visuals:
+        second_block_counts[block.block_id] = second_block_counts.get(block.block_id, 0) + 1
     for first_unit, first_block, first_asset in first_visuals:
         for second_unit, second_block, second_asset in second_visuals:
             first_box = first_unit.location.get("bounding_box")
@@ -504,8 +510,12 @@ def _cross_page_visual_units(
             # geometry is surfaced for review instead of silently rejected.
             fragment_a = VisualFragment(
                 fragment_id=(
-                    f"p{first_number}:{first_block.block_id}:"
-                f"asset:{first_asset.get('id') or first_asset.get('asset_id')}"
+                    f"p{first_number}:{first_block.block_id}"
+                    + (
+                        f":asset:{first_asset.get('id') or first_asset.get('asset_id')}"
+                        if first_block_counts[first_block.block_id] > 1
+                        else ""
+                    )
                 ),
                 page_number=first_number,
                 data_base64=first_asset["data_base64"],
@@ -517,8 +527,12 @@ def _cross_page_visual_units(
             )
             fragment_b = VisualFragment(
                 fragment_id=(
-                    f"p{second_number}:{second_block.block_id}:"
-                f"asset:{second_asset.get('id') or second_asset.get('asset_id')}"
+                    f"p{second_number}:{second_block.block_id}"
+                    + (
+                        f":asset:{second_asset.get('id') or second_asset.get('asset_id')}"
+                        if second_block_counts[second_block.block_id] > 1
+                        else ""
+                    )
                 ),
                 page_number=second_number,
                 data_base64=second_asset["data_base64"],

@@ -793,11 +793,40 @@ class QuestionBoundaryPolicy:
             return self._page_visual_unit_id
         return None
 
+    @staticmethod
+    def _cross_page_association_pages(unit: SourceUnit) -> tuple[int, ...]:
+        if unit.source_kind not in {
+            "cross_page_visual_composite",
+            "cross_page_visual_review",
+        }:
+            return ()
+        raw_pages = unit.location.get("source_pages")
+        if not isinstance(raw_pages, (list, tuple)):
+            return ()
+        try:
+            pages = tuple(dict.fromkeys(int(value) for value in raw_pages))
+        except (TypeError, ValueError):
+            return ()
+        return pages if len(pages) >= 2 else ()
+
     def feed(self, unit: SourceUnit) -> tuple[RecordBoundary, ...]:
         page = self._page_of(unit)
+        association_pages = self._cross_page_association_pages(unit)
+        has_visual_record = (
+            self._active_record_id is not None and self._active_visual_only
+        ) or self._page_is_visual_candidate()
+        cross_page_continuation = bool(
+            page is not None
+            and self._page_number is not None
+            and self._page_number in association_pages
+            and page in association_pages
+            and has_visual_record
+        )
         page_boundary: RecordBoundary | None = None
         if self._page_number is not None and page is not None and page != self._page_number:
-            page_boundary = self._finish_page()
+            page_boundary = self._finish_page(
+                close_visual_record=not cross_page_continuation
+            )
             self._reset_page(page)
         elif self._page_number is None:
             self._reset_page(page)
@@ -811,6 +840,8 @@ class QuestionBoundaryPolicy:
             self._page_visual_record_id = _stable_record_id((unit,))
         text_marker = self._text_marker(unit)
         explicit_visual = self._explicit_visual(unit)
+        if cross_page_continuation:
+            explicit_visual = False
         if text_marker is not None:
             record_id = _stable_record_id((unit,))
             ordinal = self._next_ordinal

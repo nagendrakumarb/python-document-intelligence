@@ -694,3 +694,47 @@ def test_nonrenderable_cross_page_review_stub_does_not_hide_linked_page_candidat
     assert len(emitted) == 1
     assert emitted[0].payload["boundary_confidence"] == "page_visual_candidate"
     assert [image["id"] for image in emitted[0].payload["images"]] == ["linked-puzzle"]
+
+
+def test_cross_page_visual_association_keeps_page_candidates_in_one_record(tmp_path):
+    first_page = tuple(
+        _unit(index, kind="image", asset=f"top-{index}", page_number=1)
+        for index in range(3)
+    )
+    bridge = _unit(
+        3,
+        kind="visual",
+        page_number=2,
+        attributes={
+            "association_status": "review_required",
+            "requires_human_review": True,
+        },
+    )
+    bridge = replace(
+        bridge,
+        source_kind="cross_page_visual_review",
+        location={**bridge.location, "source_pages": [1, 2]},
+    )
+    second_page = tuple(
+        _unit(index, kind="image", asset=f"bottom-{index}", page_number=2)
+        for index in range(4, 7)
+    )
+    next_question = _unit(7, "Question 8: Next item.", page_number=3)
+    assembler = IncrementalRecordAssembler(
+        QuestionBoundaryPolicy(),
+        spool=RecordUnitSpool(tmp_path / "cross-page-visual-record" / "active"),
+    )
+
+    emitted = []
+    for unit in (*first_page, bridge, *second_page):
+        emitted.extend(assembler.add(unit))
+    emitted.extend(assembler.add(next_question))
+
+    assert len(emitted) == 1
+    assert emitted[0].payload["boundary_confidence"] == "page_visual_candidate"
+    assert [image["id"] for image in emitted[0].payload["images"]] == [
+        "top-0", "top-1", "top-2", "bottom-4", "bottom-5", "bottom-6"
+    ]
+    assert [unit["location"]["page_number"] for unit in emitted[0].payload["source_units"]] == [
+        1, 1, 1, 2, 2, 2, 2
+    ]
