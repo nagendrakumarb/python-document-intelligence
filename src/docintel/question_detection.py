@@ -805,6 +805,10 @@ class QuestionBoundaryPolicy:
 
         if self._page_unit_count == 0:
             self._page_first_unit_id = unit.unit_id
+            # Seed a stable page candidate identity even when the adapter links
+            # image assets to text blocks and emits no standalone visual block.
+            # A later standalone visual may replace this with its own identity.
+            self._page_visual_record_id = _stable_record_id((unit,))
         text_marker = self._text_marker(unit)
         explicit_visual = self._explicit_visual(unit)
         if text_marker is not None:
