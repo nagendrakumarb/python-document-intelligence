@@ -18,6 +18,7 @@ _QUESTION_START = re.compile(
     re.IGNORECASE,
 )
 _OPTION_LINE = re.compile(r"^\s*\(?[A-Ha-h]\)?[.)]\s+")
+_INLINE_OPTION = re.compile(r"(?<![A-Za-z0-9])\\(?([A-Ha-h])\\)?[.)]\\s+")
 _ANSWER_LINE = re.compile(r"^\s*(?:correct\s+answer|answer|ans)\s*[:.)\-]", re.IGNORECASE)
 _EXPLANATION_LINE = re.compile(r"^\s*(?:explanation|solution|reason)\s*[:.)\-]", re.IGNORECASE)
 
@@ -370,6 +371,27 @@ def _reconstruct_cross_page_visuals(units, images, blocks, visual_ids) -> None:
                 "text": "",
             })
 
+def _extract_options(lines: list[str]) -> list[str]:
+    """Extract labelled choices even when PDF/OCR flattens them onto one line."""
+    combined = "\\n".join(line.strip() for line in lines if line.strip())
+    matches = list(_INLINE_OPTION.finditer(combined))
+    if len(matches) < 2:
+        return []
+
+    labels = [match.group(1).upper() for match in matches]
+    positions = [ord(label) for label in labels]
+    if any(current <= previous for previous, current in zip(positions, positions[1:])):
+        return []
+
+    options: list[str] = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(combined)
+        option = combined[match.start():end].strip()
+        if option:
+            options.append(option)
+    return options
+
+
 def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str) -> dict[str, Any]:
     blocks: list[dict[str, Any]] = []
     text_parts: list[str] = []
@@ -444,7 +466,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
     _reconstruct_cross_page_visuals(units, images, blocks, visual_ids)
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
-    options = [line for line in lines if _OPTION_LINE.match(line)]
+    options = _extract_options(lines)
     answers = [line for line in lines if _ANSWER_LINE.match(line)]
     explanations = [line for line in lines if _EXPLANATION_LINE.match(line)]
     review_reasons: list[str] = []
