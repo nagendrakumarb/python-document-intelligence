@@ -6,6 +6,7 @@ from typing import Protocol
 from docintel.docling_backend import DoclingBackend
 from docintel.errors import UnsupportedFormatError
 from docintel.extractors.base import ExtractorRegistry
+from docintel.extractors.csv import CsvExtractor
 from docintel.extractors.excel import ExcelExtractor
 from docintel.extractors.image import ImageExtractor
 from docintel.extractors.pdf import PdfExtractor
@@ -33,6 +34,7 @@ class LegacyExtractorBackend:
         self.registry = ExtractorRegistry()
         for extractor in (
             PlainTextExtractor(),
+            CsvExtractor(),
             PdfExtractor(),
             ExcelExtractor(),
             ImageExtractor(),
