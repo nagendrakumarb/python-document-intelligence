@@ -88,7 +88,6 @@ def extract_document_json(source_path: str) -> str:
         result_payload["full_text"] = result.full_text
         result_payload["processing_plan"] = asdict(analysis.processing_plan)
         result_payload["visual_observations"] = list(getattr(analysis, "visual_observations", ()))
-        result_payload["visual_observations"] = list(analysis.visual_observations)
         result_payload["ocr_confidence_assessments"] = {
             block.block_id: [
                 asdict(assessment)
@@ -328,6 +327,7 @@ def extract_document_json_with_progress(
         result_payload = result.to_dict()
         result_payload["full_text"] = result.full_text
         result_payload["processing_plan"] = asdict(analysis.processing_plan)
+        result_payload["visual_observations"] = list(getattr(analysis, "visual_observations", ()))
         result_payload["ocr_confidence_assessments"] = {
             block.block_id: [
                 asdict(assessment)
