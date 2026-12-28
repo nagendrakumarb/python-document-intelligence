@@ -438,6 +438,51 @@ def _extract_unlabelled_options(text: str) -> tuple[str, list[str]]:
     return stem, options
 
 
+def _structured_question_from_tables(units: tuple[SourceUnit, ...]) -> dict[str, Any] | None:
+    """Map explicit tabular question columns without flattening cells into the stem."""
+    for unit in units:
+        for metadata, _ in _block_text(unit):
+            attributes = metadata.get("attributes")
+            if not isinstance(attributes, dict):
+                continue
+            headers = attributes.get("headers")
+            rows = attributes.get("rows")
+            if not isinstance(headers, (list, tuple)) or not isinstance(rows, (list, tuple)):
+                continue
+            normalized = [
+                re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+                for value in headers
+            ]
+            def find_column(names: set[str]) -> int | None:
+                return next((i for i, name in enumerate(normalized) if name in names), None)
+            question_index = find_column({"question", "question text", "prompt"})
+            if question_index is None:
+                continue
+            option_indexes = []
+            for label in "abcdefgh":
+                index = find_column({f"option {label}", f"choice {label}"})
+                if index is not None:
+                    option_indexes.append((label.upper(), index))
+            answer_index = find_column({"correct answer", "correct option", "answer key"})
+            explanation_index = find_column({"explanation", "solution", "rationale"})
+            topic_index = find_column({"topic", "subject", "category"})
+            for row in rows:
+                if not isinstance(row, (list, tuple)):
+                    continue
+                def cell(index: int | None) -> str:
+                    return str(row[index]).strip() if index is not None and index < len(row) and row[index] is not None else ""
+                stem = cell(question_index)
+                if stem:
+                    return {
+                        "text": stem,
+                        "options": [f"{label}. {cell(index)}" for label, index in option_indexes if cell(index)],
+                        "answers": [cell(answer_index)] if cell(answer_index) else [],
+                        "explanations": [cell(explanation_index)] if cell(explanation_index) else [],
+                        "topic": cell(topic_index),
+                    }
+    return None
+
+
 def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str) -> dict[str, Any]:
     blocks: list[dict[str, Any]] = []
     text_parts: list[str] = []
@@ -513,16 +558,23 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
     raw_text = "\n".join(text_parts)
+    structured = _structured_question_from_tables(units)
     options = _extract_options(lines)
     question_text = raw_text
-    if options:
-        first_option = _INLINE_OPTION.search(raw_text)
-        if first_option:
-            question_text = raw_text[:first_option.start()].rstrip()
+    if structured is not None:
+        question_text = structured["text"]
+        options = structured["options"]
+        answers = structured["answers"]
+        explanations = structured["explanations"]
     else:
-        question_text, options = _extract_unlabelled_options(raw_text)
-    answers = [line for line in lines if _ANSWER_LINE.match(line)]
-    explanations = [line for line in lines if _EXPLANATION_LINE.match(line)]
+        if options:
+            first_option = _INLINE_OPTION.search(raw_text)
+            if first_option:
+                question_text = raw_text[:first_option.start()].rstrip()
+        else:
+            question_text, options = _extract_unlabelled_options(raw_text)
+        answers = [line for line in lines if _ANSWER_LINE.match(line)]
+        explanations = [line for line in lines if _EXPLANATION_LINE.match(line)]
     review_reasons: list[str] = []
     if options and not _extract_options(lines):
         review_reasons.append(
@@ -549,6 +601,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         "representation": representation,
         "ordinal": ordinal,
         "text": question_text,
+        "topic": structured["topic"] if structured is not None else "",
         "blocks": blocks,
         "source_units": [
             {"unit_id": unit.unit_id, "source_kind": unit.source_kind, "location": unit.location}
