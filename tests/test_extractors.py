@@ -81,9 +81,9 @@ def test_legacy_backend_registers_its_supported_formats() -> None:
 def test_csv_questions_are_preserved_as_structured_rows(tmp_path: Path) -> None:
     source = tmp_path / "questions.csv"
     source.write_text(
-        "No,Topic,Question,Option A,Option B,Option C,Option D,Correct Answer,Explanation\\n"
-        '1,Cloud,What is LUIS?,Entity,Intent,Phrase list,QnA,B. Intent,Example explanation\\n'
-        '2,Security,Which deployment is on-premises?,Private endpoint,Containers,VM,Storage,B. Containers,Second explanation\\n',
+        "No,Topic,Question,Option A,Option B,Option C,Option D,Correct Answer,Explanation\n"
+        '1,Cloud,What is LUIS?,Entity,Intent,Phrase list,QnA,B. Intent,Example explanation\n'
+        '2,Security,Which deployment is on-premises?,Private endpoint,Containers,VM,Storage,B. Containers,Second explanation\n',
         encoding="utf-8",
     )
 
