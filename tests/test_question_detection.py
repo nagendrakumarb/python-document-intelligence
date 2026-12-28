@@ -18,7 +18,7 @@ from docintel.question_detection import (
 )
 from docintel.record_assembler import IncrementalRecordAssembler
 from docintel.record_spool import RecordUnitSpool
-from docintel.source_units import SourceUnit
+from docintel.source_units import SourceUnit, iter_csv_row_units
 
 
 def _unit(
@@ -848,3 +848,44 @@ def test_structured_question_columns_keep_options_out_of_question_text():
     assert payload["answers"] == ["B. An intent with diverse example utterances"]
     assert payload["explanations"] == ["Intents represent user goals."]
     assert payload["topic"] == "Azure Language"
+
+
+
+def test_csv_pipeline_keeps_five_records_and_all_columns_independent(tmp_path):
+    import csv
+
+    headers = ["No", "Topic", "Question", "Option A", "Option B", "Option C",
+               "Option D", "Correct Answer", "Explanation"]
+    rows = [
+        ["1", "Topic 1", "Question one?", "A1", "B1", "C1", "D1", "B. B1", "Why, exactly."],
+        ["2", "Topic 2", "Question two?", "A2", "B2", "C2", "D2", "A. A2", "Reason 2."],
+        ["3", "Topic 3", "Question three?", "A3", "B3", "C3", "D3", "C. C3", "Reason 3."],
+        ["4", "Topic 4", "Question four?", "A4", "B4, with comma", "C4", "D4", "B. B4, with comma", "Quoted, explanation."],
+        ["5", "Topic 5", "Question five?", "A5", "B5", "C5", "D5", "D. D5", "Reason 5."],
+    ]
+    path = tmp_path / "questions.csv"
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(headers)
+        writer.writerows(rows)
+
+    policy = QuestionBoundaryPolicy()
+    units = list(iter_csv_row_units(path))
+    assert len(units) == 5
+    payloads = []
+    for unit in units:
+        boundary = next(iter(policy.feed(unit)))
+        payloads.append(policy.build_payload(iter((unit,)), boundary))
+
+    assert len(payloads) == 5
+    for index, payload in enumerate(payloads):
+        assert payload["text"] == rows[index][2]
+        assert payload["topic"] == rows[index][1]
+        assert payload["options"] == [f"{letter}. {rows[index][3 + offset]}"
+                                      for offset, letter in enumerate("ABCD")]
+        assert payload["answers"] == [rows[index][7]]
+        assert payload["explanations"] == [rows[index][8]]
+        assert payload["source_headers"] == headers
+        assert payload["source_row"] == rows[index]
+    assert payloads[3]["options"][1] == "B. B4, with comma"
+    assert payloads[3]["answers"] == ["B. B4, with comma"]
