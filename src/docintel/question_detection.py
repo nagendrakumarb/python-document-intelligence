@@ -372,13 +372,13 @@ def _reconstruct_cross_page_visuals(units, images, blocks, visual_ids) -> None:
             })
 
 _OPTION_METADATA = re.compile(
-    r"\\n\\s*(?:correct\\s+answer|answer|ans|explanation|solution|reason)\\s*[:.)\\-].*$",
+    r"\n\s*(?:correct\s+answer|answer|ans|explanation|solution|reason)\s*[:.)\-].*$",
     re.IGNORECASE | re.DOTALL,
 )
 _UNLABELLED_OPTION_START = re.compile(
-    r"(?<![A-Za-z])\\b(Add|Allow|Assign|Build|Choose|Configure|Connect|Create|Define|"
+    r"(?<![A-Za-z])\b(Add|Allow|Assign|Build|Choose|Configure|Connect|Create|Define|"
     r"Disable|Enable|Ensure|Install|Integrate|Keep|Make|Map|Move|Open|Provide|Remove|"
-    r"Replace|Select|Set|Store|Turn|Use|Validate|Verify)\\s+"
+    r"Replace|Select|Set|Store|Turn|Use|Validate|Verify)\s+"
 )
 
 
@@ -388,7 +388,7 @@ def _clean_option(value: str) -> str:
 
 def _extract_options(lines: list[str]) -> list[str]:
     """Extract labelled choices, excluding answer and explanation metadata."""
-    combined = "\\n".join(line.strip() for line in lines if line.strip())
+    combined = "\n".join(line.strip() for line in lines if line.strip())
     matches = list(_INLINE_OPTION.finditer(combined))
     if len(matches) < 2:
         return []
@@ -512,7 +512,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
     _reconstruct_cross_page_visuals(units, images, blocks, visual_ids)
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
-    raw_text = "\\n".join(text_parts)
+    raw_text = "\n".join(text_parts)
     options = _extract_options(lines)
     question_text = raw_text
     if options:
