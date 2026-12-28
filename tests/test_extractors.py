@@ -75,3 +75,24 @@ def test_extracts_image_metadata_and_preserves_original_bytes(tmp_path: Path) ->
 def test_legacy_backend_registers_its_supported_formats() -> None:
     supported = _legacy_service().supported_extensions
     assert {".pdf", ".xlsx", ".png", ".txt"}.issubset(set(supported))
+
+
+
+def test_csv_questions_are_preserved_as_structured_rows(tmp_path: Path) -> None:
+    source = tmp_path / "questions.csv"
+    source.write_text(
+        "No,Topic,Question,Option A,Option B,Option C,Option D,Correct Answer,Explanation\\n"
+        '1,Cloud,What is LUIS?,Entity,Intent,Phrase list,QnA,B. Intent,Example explanation\\n'
+        '2,Security,Which deployment is on-premises?,Private endpoint,Containers,VM,Storage,B. Containers,Second explanation\\n',
+        encoding="utf-8",
+    )
+
+    result = _legacy_service().extract(source)
+
+    assert result.content_type == "spreadsheet"
+    assert len(result.blocks) == 2
+    assert result.blocks[0].attributes["headers"][2] == "Question"
+    assert result.blocks[0].attributes["rows"][0][3:7] == [
+        "Entity", "Intent", "Phrase list", "QnA",
+    ]
+    assert result.blocks[1].attributes["rows"][0][2] == "Which deployment is on-premises?"
