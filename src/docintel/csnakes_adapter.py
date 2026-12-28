@@ -50,8 +50,13 @@ def _create_document_manager() -> DocumentIntelligenceManager:
                 n_gpu_layers=max(0, gpu_layers),
             )
         )
+    ocr_manager = OCRManager(EasyOCREngine(languages=("en",)))
+    if vision_manager is None:
+        # Keep the legacy constructor path stable for existing CSnakes callers
+        # and lightweight adapters that only implement OCR.
+        return DocumentIntelligenceManager(ocr_manager=ocr_manager)
     return DocumentIntelligenceManager(
-        ocr_manager=OCRManager(EasyOCREngine(languages=("en",))),
+        ocr_manager=ocr_manager,
         vision_manager=vision_manager,
     )
 
@@ -82,7 +87,7 @@ def extract_document_json(source_path: str) -> str:
         result_payload = result.to_dict()
         result_payload["full_text"] = result.full_text
         result_payload["processing_plan"] = asdict(analysis.processing_plan)
-        result_payload["visual_observations"] = list(analysis.visual_observations)
+        result_payload["visual_observations"] = list(getattr(analysis, "visual_observations", ()))
         result_payload["visual_observations"] = list(analysis.visual_observations)
         result_payload["ocr_confidence_assessments"] = {
             block.block_id: [
