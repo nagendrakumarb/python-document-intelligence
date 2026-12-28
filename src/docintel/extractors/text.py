@@ -1,5 +1,6 @@
 """Dependency-free extractor for UTF-8 text and Markdown files."""
 
+import csv
 from pathlib import Path
 
 from docintel.errors import ExtractionError
@@ -23,6 +24,30 @@ class PlainTextExtractor:
             content = path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeError) as exc:
             raise ExtractionError(f"Could not read text document '{source_path}': {exc}") from exc
+
+        if path.suffix.casefold() == ".csv":
+            try:
+                rows = list(csv.reader(content.splitlines()))
+            except csv.Error as exc:
+                raise ExtractionError(f"Could not parse CSV document '{source_path}': {exc}") from exc
+            rows = [row for row in rows if any(cell.strip() for cell in row)]
+            headers = rows[0] if rows else []
+            data_rows = rows[1:] if rows else []
+            rendered = "\\n".join("\\t".join(row) for row in rows)
+            region = f"A1:{len(headers)}x{len(rows)}"
+            return ExtractionResult(
+                metadata=metadata,
+                content_type="spreadsheet",
+                text=(ExtractedText(text=rendered, source_region=region),) if rows else (),
+                tables=({"sheet_name": "CSV", "source_region": region, "headers": headers, "rows": rows},) if rows else (),
+                blocks=(ContentBlock(
+                    block_id="csv-table-1", sequence=0, kind="table",
+                    source=SourceLocation(sheet_name="CSV", source_region=region),
+                    text=rendered,
+                    attributes={"headers": headers, "rows": data_rows, "all_rows": rows},
+                ),) if rows else (),
+                engine=self.name,
+            )
 
         text_segments = (ExtractedText(text=content),) if content else ()
         blocks = (
