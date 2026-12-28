@@ -1,6 +1,7 @@
 """Dependency-free extractor for UTF-8 text and Markdown files."""
 
 import csv
+import io
 from pathlib import Path
 
 from docintel.errors import ExtractionError
@@ -27,7 +28,7 @@ class PlainTextExtractor:
 
         if path.suffix.casefold() == ".csv":
             try:
-                rows = list(csv.reader(content.splitlines()))
+                rows = list(csv.reader(io.StringIO(content, newline="")))
             except csv.Error as exc:
                 raise ExtractionError(f"Could not parse CSV document '{source_path}': {exc}") from exc
             rows = [row for row in rows if any(cell.strip() for cell in row)]
