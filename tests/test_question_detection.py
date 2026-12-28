@@ -812,3 +812,39 @@ def test_labelled_options_exclude_answer_and_explanation_and_leave_clean_stem():
     assert payload["answers"] == ["Answer: B"]
     assert payload["explanations"] == ["Explanation: Mars is red."]
 
+
+
+
+def test_structured_question_columns_keep_options_out_of_question_text():
+    headers = [
+        "No", "Topic", "Question", "Option A", "Option B", "Option C",
+        "Option D", "Correct Answer", "Explanation",
+    ]
+    row = [
+        "1", "Azure Language", "What should you create in LUIS?",
+        "A prebuilt entity", "An intent with diverse example utterances",
+        "A phrase list", "A QnA knowledge base",
+        "B. An intent with diverse example utterances", "Intents represent user goals.",
+    ]
+    units = (
+        _unit(
+            0, "1\\tAzure Language\\tWhat should you create in LUIS?",
+            kind="table", attributes={"headers": headers, "rows": [row]},
+        ),
+        _unit(1, "2. Which deployment keeps data on-premises?"),
+    )
+
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    payload = completed[0].payload
+    assert payload["text"] == "What should you create in LUIS?"
+    assert payload["options"] == [
+        "A. A prebuilt entity",
+        "B. An intent with diverse example utterances",
+        "C. A phrase list",
+        "D. A QnA knowledge base",
+    ]
+    assert payload["answers"] == ["B. An intent with diverse example utterances"]
+    assert payload["explanations"] == ["Intents represent user goals."]
+    assert payload["topic"] == "Azure Language"
