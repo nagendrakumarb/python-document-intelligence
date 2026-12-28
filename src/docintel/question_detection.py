@@ -395,7 +395,7 @@ def _extract_options(lines: list[str]) -> list[str]:
 
     labels = [match.group(1).upper() for match in matches]
     positions = [ord(label) for label in labels]
-    if any(current <= previous for previous, current in zip(positions, positions[1:])):
+    if any(current <= previous for previous, current in itertools.pairwise(positions)):
         return []
 
     options: list[str] = []
