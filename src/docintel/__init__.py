@@ -24,6 +24,12 @@ from docintel.models import (
     TextObservation,
 )
 from docintel.source_units import SourceUnit, iter_document_source_units
+from docintel.vision import (
+    LocalQwen25VLEngine,
+    VisualRepresentation,
+    VisualUnderstanding,
+    VisualUnderstandingManager,
+)
 
 __all__ = [
     "ContentBlock",
@@ -37,11 +43,15 @@ __all__ = [
     "DocumentMetadata",
     "ExtractedText",
     "ExtractionResult",
+    "LocalQwen25VLEngine",
     "ProcessingDecision",
     "ProcessingPlan",
     "SourceLocation",
     "SourceUnit",
     "TextObservation",
+    "VisualRepresentation",
+    "VisualUnderstanding",
+    "VisualUnderstandingManager",
     "iter_document_source_units",
     "run_document_question_pipeline",
     "run_document_record_pipeline",
