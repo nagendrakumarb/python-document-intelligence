@@ -175,3 +175,34 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROAD
 This project is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE).
 
 The license applies to this repository's original project code and documentation. Third-party libraries, models and other bundled or downloaded components remain subject to their own licenses and terms.
+
+## Optional local visual understanding
+
+The core library keeps original image assets and provenance. An optional vision-language
+provider can add a structured description of visible text, visual structure, and relationships
+without replacing the source image or generating answers.
+
+Install the optional runtime:
+
+```powershell
+pip install "python-document-intelligence[vision]"
+```
+
+Provide a compatible Qwen2.5-VL-3B-Instruct GGUF model and its matching multimodal projector
+(`mmproj`) file separately. Model weights are intentionally not downloaded automatically or
+stored in this repository. The supported `llama-cpp-python` multimodal handler is documented
+in its [multimodal setup guide](https://llama-cpp-python.readthedocs.io/en/stable/).
+
+For the in-process CSnakes adapter, configure these environment variables in the local Creator
+runtime:
+
+- `DOCINTEL_VISION_MODEL_PATH`: absolute path to the Qwen GGUF model.
+- `DOCINTEL_VISION_MMPROJ_PATH`: absolute path to its matching mmproj file.
+- `DOCINTEL_VISION_GPU_LAYERS`: optional GPU offload layer count (defaults to `12`; reduce
+  this if the GPU runs out of memory).
+
+Visual analysis is enabled only when both model paths are configured. If it is not configured,
+the existing extraction and EasyOCR behavior continues unchanged. If inference fails, the
+original image remains available and a warning is included in the analysis. The model output
+is explicitly treated as an observation requiring review when classification or interpretation
+is uncertain. It is not an answer-generation component.
