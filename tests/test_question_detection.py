@@ -840,10 +840,10 @@ def test_structured_question_columns_keep_options_out_of_question_text():
     payload = completed[0].payload
     assert payload["text"] == "What should you create in LUIS?"
     assert payload["options"] == [
-        "A. A prebuilt entity",
-        "B. An intent with diverse example utterances",
-        "C. A phrase list",
-        "D. A QnA knowledge base",
+        {"label": "A", "text": "A prebuilt entity"},
+        {"label": "B", "text": "An intent with diverse example utterances"},
+        {"label": "C", "text": "A phrase list"},
+        {"label": "D", "text": "A QnA knowledge base"},
     ]
     assert payload["answers"] == ["B. An intent with diverse example utterances"]
     assert payload["explanations"] == ["Intents represent user goals."]
@@ -881,7 +881,7 @@ def test_csv_pipeline_keeps_five_records_and_all_columns_independent(tmp_path):
     for index, payload in enumerate(payloads):
         assert payload["text"] == rows[index][2]
         assert payload["topic"] == rows[index][1]
-        assert payload["options"] == [f"{letter}. {rows[index][3 + offset]}"
+        assert payload["options"] == [{"label": letter, "text": rows[index][3 + offset]}
                                       for offset, letter in enumerate("ABCD")]
         assert payload["answers"] == [rows[index][7]]
         assert payload["explanations"] == [rows[index][8]]
