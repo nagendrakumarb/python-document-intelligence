@@ -40,12 +40,15 @@ class PlainTextExtractor:
                 content_type="spreadsheet",
                 text=(ExtractedText(text=rendered, source_region=region),) if rows else (),
                 tables=({"sheet_name": "CSV", "source_region": region, "headers": headers, "rows": rows},) if rows else (),
-                blocks=(ContentBlock(
-                    block_id="csv-table-1", sequence=0, kind="table",
-                    source=SourceLocation(sheet_name="CSV", source_region=region),
-                    text=rendered,
-                    attributes={"headers": headers, "rows": data_rows, "all_rows": rows},
-                ),) if rows else (),
+                blocks=tuple(
+                    ContentBlock(
+                        block_id=f"csv-row-{index + 1}", sequence=index, kind="table",
+                        source=SourceLocation(sheet_name="CSV", source_region=f"A{index + 2}:{len(headers)}{index + 2}"),
+                        text="\\t".join(str(value) for value in row),
+                        attributes={"headers": headers, "rows": [row], "row_index": index + 2},
+                    )
+                    for index, row in enumerate(data_rows)
+                ),
                 engine=self.name,
             )
 
