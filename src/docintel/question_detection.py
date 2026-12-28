@@ -548,7 +548,7 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         "record_type": "question",
         "representation": representation,
         "ordinal": ordinal,
-        "text": "\n".join(text_parts),
+        "text": question_text,
         "blocks": blocks,
         "source_units": [
             {"unit_id": unit.unit_id, "source_kind": unit.source_kind, "location": unit.location}
