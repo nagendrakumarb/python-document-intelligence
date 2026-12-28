@@ -160,12 +160,13 @@ class ExtractionResult:
 
 @dataclass(frozen=True, slots=True)
 class DocumentAnalysis:
-    """Extraction plus a context-preserving processing plan."""
+    """Extraction plus context-preserving decisions and visual observations."""
 
     extraction: ExtractionResult
     context: DocumentContext
     processing_plan: ProcessingPlan
     records: tuple[ContentRecord, ...] = ()
+    visual_observations: tuple[dict[str, Any], ...] = ()
 
 
 def metadata_for(path: Path) -> DocumentMetadata:
