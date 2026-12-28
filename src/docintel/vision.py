@@ -88,7 +88,7 @@ class LocalQwen25VLEngine:
         self.max_tokens = max_tokens
         self._llm = None
 
-    def _load(self):
+    def _load(self) -> Any:
         if self._llm is not None:
             return self._llm
         if not self.model_path.is_file():
