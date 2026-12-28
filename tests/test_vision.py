@@ -1,0 +1,107 @@
+"""Deterministic tests for source-preserving visual understanding."""
+
+from __future__ import annotations
+
+import base64
+
+import pytest
+
+from docintel.errors import ExtractionError
+from docintel.models import ContentBlock, ExtractionResult, DocumentMetadata, SourceLocation
+from docintel.vision import (
+    VisualRepresentation,
+    VisualUnderstandingManager,
+)
+
+
+class FakeVisionEngine:
+    name = "fake-vision"
+    model = "fixture-model"
+
+    def __init__(self, response):
+        self.response = response
+        self.received = None
+
+    def understand(self, image_bytes, media_type):
+        self.received = (image_bytes, media_type)
+        return self.response
+
+
+def _extraction(image_bytes=b"original-image-bytes"):
+    block = ContentBlock(
+        block_id="visual-1",
+        sequence=0,
+        kind="image",
+        asset_id="asset-1",
+        source=SourceLocation(page_number=3),
+    )
+    extraction = ExtractionResult(
+        metadata=DocumentMetadata("source.pdf", "source.pdf", ".pdf", 100),
+        content_type="pdf",
+        images=({
+            "id": "asset-1",
+            "mime_type": "image/png",
+            "data_base64": base64.b64encode(image_bytes).decode("ascii"),
+        },),
+        blocks=(block,),
+    )
+    return extraction, block
+
+
+def test_visual_understanding_preserves_original_asset_and_provenance():
+    extraction, original_block = _extraction()
+    engine = FakeVisionEngine({
+        "representation": "text_and_visual",
+        "visible_text": ["A = 12 cm"],
+        "visual_description": "A triangle with a marked side.",
+        "relationships": ["The 12 cm label is attached to one side."],
+        "ambiguity_notes": [],
+    })
+
+    result = VisualUnderstandingManager(engine).understand_extraction(extraction)[0]
+
+    assert engine.received == (b"original-image-bytes", "image/png")
+    assert result.representation is VisualRepresentation.TEXT_AND_VISUAL
+    assert result.visible_text == ("A = 12 cm",)
+    assert result.source_page == 3
+    assert result.requires_human_review is False
+    assert extraction.blocks[0] is original_block
+    assert base64.b64decode(extraction.images[0]["data_base64"]) == b"original-image-bytes"
+
+
+def test_uncertain_model_classification_requires_review():
+    extraction, _ = _extraction()
+    engine = FakeVisionEngine({
+        "representation": "not-a-supported-value",
+        "visible_text": [],
+        "visual_description": "",
+        "ambiguity_notes": ["The diagram is partly obscured."],
+    })
+
+    result = VisualUnderstandingManager(engine).understand_extraction(extraction)[0]
+
+    assert result.representation is VisualRepresentation.UNCERTAIN
+    assert result.requires_human_review is True
+    assert result.review_reasons
+
+
+def test_missing_original_asset_is_reported_not_silently_ignored():
+    extraction, _ = _extraction()
+    extraction = ExtractionResult(
+        metadata=extraction.metadata,
+        content_type=extraction.content_type,
+        blocks=extraction.blocks,
+        images=(),
+    )
+
+    with pytest.raises(ExtractionError, match="asset"):
+        VisualUnderstandingManager(FakeVisionEngine({})).understand_extraction(extraction)
+
+
+def test_non_visual_block_is_rejected():
+    engine = FakeVisionEngine({})
+    manager = VisualUnderstandingManager(engine)
+    block = ContentBlock(block_id="text-1", sequence=0, kind="text", text="hello")
+
+    with pytest.raises(ValueError, match="image, visual, or composite"):
+        manager.understand_block(block, ())
