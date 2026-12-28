@@ -333,7 +333,7 @@ def test_unclassified_embedded_images_do_not_create_question_boundaries():
 def test_image_with_ocr_fragments_does_not_become_visual_question():
     unit = _unit(
         0,
-        "Olawale Kolawole\\nFollowing\\nId",
+        "Olawale Kolawole\nFollowing\nId",
         kind="image",
         asset="social-screenshot",
     )
@@ -423,7 +423,7 @@ def test_stateful_question_policy_streams_mult_page_record_and_preserves_image_p
         _unit(1, "Question 1: Identify the object."),
         _unit(2, kind="image", asset="multi-page-image"),
         _unit(3, "The image continues on this page.", page_number=2),
-        _unit(4, "A) Circle\\nB) Square\\nAnswer: B", page_number=3),
+        _unit(4, "A) Circle\nB) Square\nAnswer: B", page_number=3),
         _unit(5, "Question 2: Next item.", page_number=4),
     )
     spool = RecordUnitSpool(tmp_path / "question-spool" / "active")
@@ -471,7 +471,7 @@ def test_stateful_question_policy_restores_compact_state_and_finalizes_trailing_
 
 def test_stateful_question_policy_waits_for_page_context_before_visual_promotion(tmp_path):
     visual = _unit(0, kind="image", asset="social-screenshot")
-    text = _unit(1, "Olawale Kolawole\\nFollowing\\nId", page_number=1)
+    text = _unit(1, "Olawale Kolawole\nFollowing\nId", page_number=1)
     next_page = _unit(2, "Unrelated continuation.", page_number=2)
     assembler = IncrementalRecordAssembler(
         QuestionBoundaryPolicy(),
@@ -486,7 +486,7 @@ def test_stateful_question_policy_waits_for_page_context_before_visual_promotion
 
 def test_stateful_question_policy_builds_records_without_disk_spool():
     first = _unit(0, "Question 3: First record.")
-    continuation = _unit(1, "A) Yes\\nB) No\\nAnswer: A")
+    continuation = _unit(1, "A) Yes\nB) No\nAnswer: A")
     following = _unit(2, "Question 4: Following record.")
     assembler = IncrementalRecordAssembler(QuestionBoundaryPolicy())
 
@@ -797,9 +797,9 @@ def test_labelled_options_exclude_answer_and_explanation_and_leave_clean_stem():
     units = (
         _unit(
             0,
-            "1. Which planet is known as the Red Planet?\\n"
-            "A. Venus\\nB. Mars\\nC. Jupiter\\nD. Mercury\\n"
-            "Answer: B\\nExplanation: Mars is red.",
+            "1. Which planet is known as the Red Planet?\n"
+            "A. Venus\nB. Mars\nC. Jupiter\nD. Mercury\n"
+            "Answer: B\nExplanation: Mars is red.",
         ),
         _unit(1, "2. Which planet is largest?"),
     )
