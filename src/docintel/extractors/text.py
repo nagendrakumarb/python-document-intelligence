@@ -16,7 +16,7 @@ from docintel.models import (
 
 class PlainTextExtractor:
     name = "plain-text"
-    extensions = (".txt", ".md", ".markdown", ".csv", ".json", ".xml", ".html")
+    extensions = (".txt", ".md", ".markdown", ".json", ".xml", ".html")
 
     def extract(self, source_path: str) -> ExtractionResult:
         path = Path(source_path).expanduser()
