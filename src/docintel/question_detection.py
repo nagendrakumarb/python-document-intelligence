@@ -447,25 +447,30 @@ def _structured_question_from_tables(units: tuple[SourceUnit, ...]) -> dict[str,
                 continue
             headers = attributes.get("headers")
             rows = attributes.get("rows")
+            # CSV source units carry one data row in values; tables may carry rows.
+            values = attributes.get("values")
+            if isinstance(values, (list, tuple)):
+                rows = [values]
             if not isinstance(headers, (list, tuple)) or not isinstance(rows, (list, tuple)):
                 continue
             normalized = [
                 re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
                 for value in headers
             ]
-            def find_column(names: set[str]) -> int | None:
-                return next((i for i, name in enumerate(normalized) if name in names), None)
-            question_index = find_column({"question", "question text", "prompt"})
+            def find_column(*aliases: str) -> int | None:
+                wanted = {re.sub(r"[^a-z0-9]+", " ", item.casefold()).strip() for item in aliases}
+                return next((i for i, name in enumerate(normalized) if name in wanted), None)
+            question_index = find_column("question", "question text", "prompt", "question stem")
             if question_index is None:
                 continue
             option_indexes = []
             for label in "abcdefgh":
-                index = find_column({f"option {label}", f"choice {label}"})
+                index = find_column(f"option {label}", f"option{label}", f"choice {label}", f"choice{label}")
                 if index is not None:
                     option_indexes.append((label.upper(), index))
-            answer_index = find_column({"correct answer", "correct option", "answer key"})
-            explanation_index = find_column({"explanation", "solution", "rationale"})
-            topic_index = find_column({"topic", "subject", "category"})
+            answer_index = find_column("correct answer", "correct option", "answer key", "answer", "correct")
+            explanation_index = find_column("explanation", "solution", "rationale")
+            topic_index = find_column("topic", "subject", "category")
             for row in rows:
                 if not isinstance(row, (list, tuple)):
                     continue
@@ -473,12 +478,15 @@ def _structured_question_from_tables(units: tuple[SourceUnit, ...]) -> dict[str,
                     return str(row[index]).strip() if index is not None and index < len(row) and row[index] is not None else ""
                 stem = cell(question_index)
                 if stem:
+                    answer = cell(answer_index)
                     return {
                         "text": stem,
-                        "options": [f"{label}. {cell(index)}" for label, index in option_indexes if cell(index)],
-                        "answers": [cell(answer_index)] if cell(answer_index) else [],
+                        "options": [{"label": label, "text": cell(index)} for label, index in option_indexes if cell(index)],
+                        "answers": [answer] if answer else [],
                         "explanations": [cell(explanation_index)] if cell(explanation_index) else [],
                         "topic": cell(topic_index),
+                        "source_row": list(row),
+                        "source_headers": list(headers),
                     }
     return None
 
@@ -943,6 +951,15 @@ class QuestionBoundaryPolicy:
         return pages if len(pages) >= 2 else ()
 
     def feed(self, unit: SourceUnit) -> tuple[RecordBoundary, ...]:
+        # Each CSV data row is one structured record, independent of numbering.
+        if unit.source_kind == "csv_row":
+            ordinal = self._next_ordinal
+            self._next_ordinal += 1
+            return (RecordBoundary(
+                record_id=_stable_record_id((unit,)),
+                payload={"ordinal": ordinal, "boundary_confidence": "explicit_structured_row"},
+                consumed_unit_count=1,
+            ),)
         page = self._page_of(unit)
         association_pages = self._cross_page_association_pages(unit)
         has_visual_record = (
