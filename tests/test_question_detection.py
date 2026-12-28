@@ -766,3 +766,49 @@ def test_inline_option_extraction_keeps_unlabelled_question_text_intact():
     assert len(completed) == 1
     assert completed[0].payload["options"] == []
     assert "What is the purpose" in completed[0].payload["text"]
+
+def test_unlabelled_inline_choices_are_split_from_question_stem():
+    units = (
+        _unit(
+            0,
+            "1. What should you configure? Add an OAuth connection setting to the Azure "
+            "Bot Service resource using Azure AD Enable anonymous access in the Bot "
+            "Framework Emulator Configure CORSrules on the Bot's App Service "
+            "Store user passwords directly in the bot's state storage",
+        ),
+        _unit(1, "2. Which service should be used next?"),
+    )
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    payload = completed[0].payload
+    assert payload["text"].strip().endswith("What should you configure?")
+    assert payload["options"] == [
+        "Add an OAuth connection setting to the Azure Bot Service resource using Azure AD",
+        "Enable anonymous access in the Bot Framework Emulator",
+        "Configure CORSrules on the Bot's App Service",
+        "Store user passwords directly in the bot's state storage",
+    ]
+    assert payload["requires_human_review"] is True
+    assert any("Unlabelled choices were inferred" in reason for reason in payload["review_reasons"])
+
+
+def test_labelled_options_exclude_answer_and_explanation_and_leave_clean_stem():
+    units = (
+        _unit(
+            0,
+            "1. Which planet is known as the Red Planet?\\n"
+            "A. Venus\\nB. Mars\\nC. Jupiter\\nD. Mercury\\n"
+            "Answer: B\\nExplanation: Mars is red.",
+        ),
+        _unit(1, "2. Which planet is largest?"),
+    )
+    completed = detect_question_boundaries(units)
+
+    assert len(completed) == 1
+    payload = completed[0].payload
+    assert payload["text"].strip().endswith("Which planet is known as the Red Planet?")
+    assert payload["options"] == ["A. Venus", "B. Mars", "C. Jupiter", "D. Mercury"]
+    assert payload["answers"] == ["Answer: B"]
+    assert payload["explanations"] == ["Explanation: Mars is red."]
+
