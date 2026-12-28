@@ -610,6 +610,8 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         "ordinal": ordinal,
         "text": question_text,
         "topic": structured["topic"] if structured is not None else "",
+        "source_row": structured["source_row"] if structured is not None else None,
+        "source_headers": structured["source_headers"] if structured is not None else [],
         "blocks": blocks,
         "source_units": [
             {"unit_id": unit.unit_id, "source_kind": unit.source_kind, "location": unit.location}
