@@ -371,9 +371,24 @@ def _reconstruct_cross_page_visuals(units, images, blocks, visual_ids) -> None:
                 "text": "",
             })
 
+_OPTION_METADATA = re.compile(
+    r"\\n\\s*(?:correct\\s+answer|answer|ans|explanation|solution|reason)\\s*[:.)\\-].*$",
+    re.IGNORECASE | re.DOTALL,
+)
+_UNLABELLED_OPTION_START = re.compile(
+    r"(?<![A-Za-z])\\b(Add|Allow|Assign|Build|Choose|Configure|Connect|Create|Define|"
+    r"Disable|Enable|Ensure|Install|Integrate|Keep|Make|Map|Move|Open|Provide|Remove|"
+    r"Replace|Select|Set|Store|Turn|Use|Validate|Verify)\\s+"
+)
+
+
+def _clean_option(value: str) -> str:
+    return _OPTION_METADATA.split(value.strip(), maxsplit=1)[0].strip()
+
+
 def _extract_options(lines: list[str]) -> list[str]:
-    """Extract labelled choices even when PDF/OCR flattens them onto one line."""
-    combined = "\n".join(line.strip() for line in lines if line.strip())
+    """Extract labelled choices, excluding answer and explanation metadata."""
+    combined = "\\n".join(line.strip() for line in lines if line.strip())
     matches = list(_INLINE_OPTION.finditer(combined))
     if len(matches) < 2:
         return []
@@ -386,10 +401,41 @@ def _extract_options(lines: list[str]) -> list[str]:
     options: list[str] = []
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(combined)
-        option = combined[match.start():end].strip()
+        option = _clean_option(combined[match.start():end])
         if option:
             options.append(option)
     return options
+
+
+def _extract_unlabelled_options(text: str) -> tuple[str, list[str]]:
+    """Infer flattened imperative choices only when several strong boundaries agree.
+
+    This deliberately handles a narrow, high-signal shape: a question ending in
+    '?' followed by at least two separately capitalized imperative alternatives.
+    The original source blocks remain untouched for provenance and review.
+    """
+    question_end = text.find("?")
+    if question_end < 0:
+        return text, []
+    tail = text[question_end + 1:]
+    matches = list(_UNLABELLED_OPTION_START.finditer(tail))
+    if len(matches) < 2 or len(matches) > 8:
+        return text, []
+
+    starts = [question_end + 1 + match.start() for match in matches]
+    if any(start <= question_end for start in starts):
+        return text, []
+    options: list[str] = []
+    for index, start in enumerate(starts):
+        end = starts[index + 1] if index + 1 < len(starts) else len(text)
+        option = _clean_option(text[start:end])
+        if len(option.split()) < 3:
+            return text, []
+        options.append(option)
+    stem = text[:starts[0]].rstrip()
+    if not stem.endswith("?"):
+        return text, []
+    return stem, options
 
 
 def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str) -> dict[str, Any]:
@@ -466,10 +512,22 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
     _reconstruct_cross_page_visuals(units, images, blocks, visual_ids)
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
+    raw_text = "\\n".join(text_parts)
     options = _extract_options(lines)
+    question_text = raw_text
+    if options:
+        first_option = _INLINE_OPTION.search(raw_text)
+        if first_option:
+            question_text = raw_text[:first_option.start()].rstrip()
+    else:
+        question_text, options = _extract_unlabelled_options(raw_text)
     answers = [line for line in lines if _ANSWER_LINE.match(line)]
     explanations = [line for line in lines if _EXPLANATION_LINE.match(line)]
     review_reasons: list[str] = []
+    if options and not _extract_options(lines):
+        review_reasons.append(
+            "Unlabelled choices were inferred from flattened text; verify their boundaries."
+        )
     if not options:
         review_reasons.append("No option group was confidently identified.")
     if not answers:
