@@ -22,6 +22,7 @@ from docintel.models import (
     ProcessingPlan,
 )
 from docintel.ocr import OCRManager
+from docintel.vision import VisualUnderstandingManager
 
 
 class ContextualProcessingManager:
@@ -445,10 +446,12 @@ class DocumentIntelligenceManager:
         extraction_service: DocumentIntelligence | None = None,
         processing_manager: ContextualProcessingManager | None = None,
         ocr_manager: OCRManager | None = None,
+        vision_manager: VisualUnderstandingManager | None = None,
     ) -> None:
         self.extraction_service = extraction_service or DocumentIntelligence()
         self.processing_manager = processing_manager or ContextualProcessingManager()
         self.ocr_manager = ocr_manager
+        self.vision_manager = vision_manager
 
     def analyze(
         self,
@@ -512,6 +515,46 @@ class DocumentIntelligenceManager:
                 ),
             )
 
+        visual_observations: list[dict[str, object]] = []
+        if not stopped and self.vision_manager is not None:
+            visual_blocks = [
+                block for block in extraction.blocks
+                if block.kind in {"image", "visual", "composite"}
+            ]
+            total_visuals = len(visual_blocks)
+            if not report(
+                "visual_understanding", 0, total_visuals,
+                "Starting optional local visual analysis; original image assets remain unchanged.",
+            ):
+                stopped = True
+            else:
+                visual_warnings = list(extraction.warnings)
+                for completed, block in enumerate(visual_blocks, start=1):
+                    try:
+                        observation = self.vision_manager.understand_block(
+                            block, extraction.images
+                        )
+                        visual_observations.append(observation.to_dict())
+                        detail = (
+                            f"Block {block.block_id}: visual representation classified as "
+                            f"{observation.representation.value}."
+                        )
+                        stage = "visual_understanding_completed"
+                    except (ExtractionError, OSError, ValueError) as exc:
+                        visual_warnings.append(
+                            f"Visual understanding could not process block "
+                            f"'{block.block_id}': {exc}"
+                        )
+                        detail = (
+                            f"Block {block.block_id}: {type(exc).__name__}: {exc}. "
+                            "The original visual was retained."
+                        )
+                        stage = "visual_understanding_failed"
+                    if not report(stage, completed, total_visuals, detail):
+                        stopped = True
+                        break
+                extraction = replace(extraction, warnings=tuple(visual_warnings))
+
         context = DocumentContext(
             metadata=extraction.metadata,
             blocks=extraction.blocks,
@@ -525,6 +568,7 @@ class DocumentIntelligenceManager:
             context=context,
             processing_plan=plan,
             records=records,
+            visual_observations=tuple(visual_observations),
         )
 
     def _attach_image_observations(
