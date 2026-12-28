@@ -105,3 +105,37 @@ def test_non_visual_block_is_rejected():
 
     with pytest.raises(ValueError, match="image, visual, or composite"):
         manager.understand_block(block, ())
+
+
+def test_document_manager_returns_visual_observations_without_mutating_source():
+    from pathlib import Path
+
+    from docintel.manager import DocumentIntelligenceManager
+
+    extraction, original_block = _extraction()
+
+    class FakeExtractionService:
+        supported_extensions = (".png",)
+
+        def extract(self, source_path: str | Path, progress_callback=None):
+            return extraction
+
+    engine = FakeVisionEngine({
+        "representation": "visual_primary",
+        "visible_text": ["12"],
+        "visual_description": "A diagram containing a marked angle.",
+        "relationships": ["The number 12 labels the angle."],
+        "ambiguity_notes": [],
+    })
+    manager = DocumentIntelligenceManager(
+        extraction_service=FakeExtractionService(),
+        vision_manager=VisualUnderstandingManager(engine),
+    )
+
+    analysis = manager.analyze("diagram.png")
+
+    assert len(analysis.visual_observations) == 1
+    assert analysis.visual_observations[0]["asset_id"] == "asset-1"
+    assert analysis.visual_observations[0]["source_page"] == 3
+    assert analysis.extraction.blocks[0] is original_block
+    assert analysis.context.blocks[0] is original_block
