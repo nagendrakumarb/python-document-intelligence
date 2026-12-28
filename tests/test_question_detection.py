@@ -887,5 +887,5 @@ def test_csv_pipeline_keeps_five_records_and_all_columns_independent(tmp_path):
         assert payload["explanations"] == [rows[index][8]]
         assert payload["source_headers"] == headers
         assert payload["source_row"] == rows[index]
-    assert payloads[3]["options"][1] == "B. B4, with comma"
+    assert payloads[3]["options"][1] == {"label": "B", "text": "B4, with comma"}
     assert payloads[3]["answers"] == ["B. B4, with comma"]
