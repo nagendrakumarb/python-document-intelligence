@@ -481,7 +481,7 @@ def _structured_question_from_tables(units: tuple[SourceUnit, ...]) -> dict[str,
                     answer = cell(answer_index)
                     return {
                         "text": stem,
-                        "options": [f"{label}. {cell(index)}" for label, index in option_indexes if cell(index)],
+                        "options": [{"label": label, "text": cell(index)} for label, index in option_indexes if cell(index)],
                         "answers": [answer] if answer else [],
                         "explanations": [cell(explanation_index)] if cell(explanation_index) else [],
                         "topic": cell(topic_index),
