@@ -12,6 +12,7 @@ import asyncio
 import json
 import platform
 import hashlib
+import os
 import sys
 import threading
 import traceback
@@ -25,10 +26,34 @@ from docintel.confidence import assess_ocr_observations
 from docintel.errors import DocumentIntelligenceError
 from docintel.manager import DocumentIntelligenceManager
 from docintel.ocr import EasyOCREngine, OCRManager
+from docintel.vision import LocalQwen25VLEngine, VisualUnderstandingManager
 
 
 BRIDGE_VERSION = "2"
 PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
+
+
+def _create_document_manager() -> DocumentIntelligenceManager:
+    """Build the local in-process pipeline from explicitly configured components."""
+    model_path = os.environ.get("DOCINTEL_VISION_MODEL_PATH", "").strip()
+    mmproj_path = os.environ.get("DOCINTEL_VISION_MMPROJ_PATH", "").strip()
+    vision_manager = None
+    if model_path and mmproj_path:
+        try:
+            gpu_layers = int(os.environ.get("DOCINTEL_VISION_GPU_LAYERS", "12"))
+        except ValueError as exc:
+            raise ValueError("DOCINTEL_VISION_GPU_LAYERS must be an integer.") from exc
+        vision_manager = VisualUnderstandingManager(
+            LocalQwen25VLEngine(
+                model_path=model_path,
+                mmproj_path=mmproj_path,
+                n_gpu_layers=max(0, gpu_layers),
+            )
+        )
+    return DocumentIntelligenceManager(
+        ocr_manager=OCRManager(EasyOCREngine(languages=("en",))),
+        vision_manager=vision_manager,
+    )
 
 
 def get_capabilities_json() -> str:
@@ -52,13 +77,13 @@ def extract_document_json(source_path: str) -> str:
     actionable messages without parsing Python exception text.
     """
     try:
-        analysis = DocumentIntelligenceManager(
-            ocr_manager=OCRManager(EasyOCREngine(languages=("en",)))
-        ).analyze(source_path)
+        analysis = _create_document_manager().analyze(source_path)
         result = analysis.extraction
         result_payload = result.to_dict()
         result_payload["full_text"] = result.full_text
         result_payload["processing_plan"] = asdict(analysis.processing_plan)
+        result_payload["visual_observations"] = list(analysis.visual_observations)
+        result_payload["visual_observations"] = list(analysis.visual_observations)
         result_payload["ocr_confidence_assessments"] = {
             block.block_id: [
                 asdict(assessment)
@@ -289,9 +314,7 @@ def extract_document_json_with_progress(
         return not stop_file.exists()
 
     try:
-        analysis = DocumentIntelligenceManager(
-            ocr_manager=OCRManager(EasyOCREngine(languages=("en",)))
-        ).analyze(
+        analysis = _create_document_manager().analyze(
             source_path,
             progress_callback=report,
             checkpoint_path=checkpoint_path,
