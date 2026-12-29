@@ -10,6 +10,7 @@ from docintel.errors import ExtractionError
 from docintel.models import ContentBlock, DocumentMetadata, ExtractionResult, SourceLocation
 from docintel.vision import (
     VisualRepresentation,
+    VisualUnderstanding,
     VisualUnderstandingManager,
 )
 
@@ -139,3 +140,17 @@ def test_document_manager_returns_visual_observations_without_mutating_source():
     assert analysis.visual_observations[0]["source_page"] == 3
     assert analysis.extraction.blocks[0] is original_block
     assert analysis.context.blocks[0] is original_block
+
+
+def test_visual_confidence_metadata_is_conservative_and_serialized():
+    observation = VisualUnderstanding(
+        block_id="visual-1",
+        asset_id="asset-1",
+        representation=VisualRepresentation.VISUAL_PRIMARY,
+    )
+
+    payload = observation.to_dict()
+
+    assert payload["confidence"] is None
+    assert payload["confidence_status"] == "not_calibrated"
+    assert "No validated calibration data" in payload["confidence_basis"]
