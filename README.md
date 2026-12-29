@@ -206,3 +206,22 @@ the existing extraction and EasyOCR behavior continues unchanged. If inference f
 original image remains available and a warning is included in the analysis. The model output
 is explicitly treated as an observation requiring review when classification or interpretation
 is uncertain. It is not an answer-generation component.
+
+
+### Validate the local Windows runtime
+
+Before connecting vision inference to Creator, run a real local image through the diagnostic. No model is downloaded by the script.
+
+Use the official `ggml-org/Qwen2.5-VL-3B-Instruct-GGUF` repository and keep the matching files together:
+- `Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf` (approximately 1.93 GB).
+- `mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf` (approximately 1.34 GB).
+
+For NVIDIA acceleration, install a CUDA-enabled `llama-cpp-python` wheel compatible with the installed NVIDIA driver and Python version, following the official [CUDA wheel instructions](https://llama-cpp-python.readthedocs.io/en/latest/). The published prebuilt-wheel guidance currently lists Python 3.10–3.12 and CUDA wheel indexes such as `cu121`, `cu124`, and newer supported variants. Check `nvidia-smi` first; do not assume a CUDA version from the GPU model alone.
+
+From the repository root, after installing the compatible wheel and project:
+
+```powershell
+python scripts/diagnose_vision.py --model "D:\\Models\\Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf" --mmproj "D:\\Models\\mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf" --image "D:\\Tests\\vision-sample.png" --gpu-layers 12
+```
+
+The diagnostic reports Python/runtime versions, NVIDIA driver information when available, file sizes, inference duration, and the model's structured observation. It exits non-zero and prints the native error if initialization or inference fails. Run it locally: the image and model stay on the machine.
