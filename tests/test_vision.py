@@ -154,3 +154,67 @@ def test_visual_confidence_metadata_is_conservative_and_serialized():
     assert payload["confidence"] is None
     assert payload["confidence_status"] == "not_calibrated"
     assert "No validated calibration data" in payload["confidence_basis"]
+
+
+
+def test_understand_blocks_uses_linked_assets_and_preserves_source_provenance():
+    engine = FakeVisionEngine({
+        "representation": "text_only",
+        "visible_text": [],
+        "visual_description": "A diagram containing three connected shapes.",
+        "relationships": ["The shapes are joined in a horizontal sequence."],
+        "ambiguity_notes": [],
+    })
+    manager = VisualUnderstandingManager(engine)
+    image_bytes = b"unchanged-visual"
+    blocks = [{
+        "block_id": "visual-block-4",
+        "kind": "image",
+        "asset_id": "asset-4",
+        "source": {"page_number": 7, "source_region": "region-4"},
+        "attributes": {},
+    }]
+    images = [{
+        "id": "asset-4",
+        "mime_type": "image/png",
+        "data_base64": base64.b64encode(image_bytes).decode("ascii"),
+        "source_page": 7,
+    }]
+
+    observations = manager.understand_blocks(blocks, images)
+
+    assert len(observations) == 1
+    assert observations[0]["asset_id"] == "asset-4"
+    assert observations[0]["source_page"] == 7
+    assert observations[0]["visual_description"] == "A diagram containing three connected shapes."
+    assert engine.received == (image_bytes, "image/png")
+    assert base64.b64decode(images[0]["data_base64"]) == image_bytes
+
+
+def test_understand_blocks_skips_unrelated_fragments_and_decorative_assets():
+    engine = FakeVisionEngine({})
+    manager = VisualUnderstandingManager(engine)
+    images = [{
+        "id": "decorative-1",
+        "mime_type": "image/png",
+        "data_base64": base64.b64encode(b"logo").decode("ascii"),
+    }, {
+        "id": "fragment-1",
+        "mime_type": "image/png",
+        "data_base64": base64.b64encode(b"fragment").decode("ascii"),
+        "target": "source_fragment",
+    }]
+    blocks = [{
+        "block_id": "logo",
+        "kind": "image",
+        "asset_id": "decorative-1",
+        "attributes": {"semantic_role": "decorative"},
+    }, {
+        "block_id": "fragment",
+        "kind": "image",
+        "asset_id": "fragment-1",
+        "attributes": {},
+    }]
+
+    assert manager.understand_blocks(blocks, images) == ()
+    assert engine.received is None

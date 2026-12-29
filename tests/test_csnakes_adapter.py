@@ -514,3 +514,43 @@ def test_extract_document_json_serializes_visual_observations(monkeypatch):
     assert payload["success"] is True
     assert payload["result"]["visual_observations"] == [visual_observation]
     assert payload["result"]["images"] == [{"id": "asset-1"}]
+
+
+
+def test_progressive_visual_record_enrichment_preserves_image_and_requires_review():
+    original = b"source-image"
+    record = {
+        "text": "",
+        "images": [{
+            "id": "asset-visual",
+            "data_base64": __import__("base64").b64encode(original).decode("ascii"),
+        }],
+        "blocks": [{
+            "block_id": "visual-block",
+            "kind": "image",
+            "asset_id": "asset-visual",
+            "source": {"page_number": 2},
+        }],
+        "requires_human_review": False,
+        "review_reasons": [],
+    }
+
+    class FakeVisualManager:
+        def understand_blocks(self, blocks, images):
+            assert images[0]["data_base64"]
+            return ({
+                "representation": "text_only",
+                "visual_description": "A logic puzzle made from connected squares.",
+                "visible_text": [],
+                "relationships": ["Four squares share edges."],
+                "review_reasons": [],
+                "requires_human_review": False,
+            },)
+
+    csnakes_adapter._enrich_question_record_with_vision(record, FakeVisualManager())
+
+    assert record["visual_analysis_status"] == "completed"
+    assert record["visual_representation"] == "visual_primary"
+    assert record["requires_human_review"] is True
+    assert record["visual_observations"][0]["visual_description"].startswith("A logic puzzle")
+    assert __import__("base64").b64decode(record["images"][0]["data_base64"]) == original

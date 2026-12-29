@@ -32,24 +32,106 @@ from docintel.vision import LocalQwen25VLEngine, VisualUnderstandingManager
 BRIDGE_VERSION = "2"
 PDF_RAW_DIAGNOSTIC_PROTOCOL = 1
 
+# One model instance per configured path set. CSnakes calls the bridge from
+# background .NET tasks; serialize inference while allowing record extraction
+# and progress-file draining to continue on their own worker.
+_VISION_MANAGER_LOCK = threading.Lock()
+_VISION_INFERENCE_LOCK = threading.Lock()
+_VISION_MANAGER: VisualUnderstandingManager | None = None
+_VISION_MANAGER_CONFIG: tuple[str, str, int] | None = None
+
+
+def _get_vision_manager() -> VisualUnderstandingManager | None:
+    """Return the lazily initialized, process-wide local vision manager."""
+    global _VISION_MANAGER, _VISION_MANAGER_CONFIG
+    model_path = os.environ.get("DOCINTEL_VISION_MODEL_PATH", "").strip()
+    mmproj_path = os.environ.get("DOCINTEL_VISION_MMPROJ_PATH", "").strip()
+    if not model_path and not mmproj_path:
+        return None
+    if not model_path or not mmproj_path:
+        raise ValueError(
+            "Both DOCINTEL_VISION_MODEL_PATH and DOCINTEL_VISION_MMPROJ_PATH "
+            "must be configured to enable local visual understanding."
+        )
+    try:
+        gpu_layers = int(os.environ.get("DOCINTEL_VISION_GPU_LAYERS", "8"))
+    except ValueError as exc:
+        raise ValueError("DOCINTEL_VISION_GPU_LAYERS must be an integer.") from exc
+    config = (
+        str(Path(model_path).expanduser().resolve()),
+        str(Path(mmproj_path).expanduser().resolve()),
+        max(0, gpu_layers),
+    )
+    with _VISION_MANAGER_LOCK:
+        if _VISION_MANAGER is None or _VISION_MANAGER_CONFIG != config:
+            _VISION_MANAGER = VisualUnderstandingManager(
+                LocalQwen25VLEngine(
+                    model_path=config[0],
+                    mmproj_path=config[1],
+                    n_gpu_layers=config[2],
+                )
+            )
+            _VISION_MANAGER_CONFIG = config
+        return _VISION_MANAGER
+
+
+def _enrich_question_record_with_vision(
+    record: dict[str, Any],
+    vision_manager: VisualUnderstandingManager | None,
+) -> None:
+    """Attach source-preserving visual observations without generating answers."""
+    images = record.get("images")
+    blocks = record.get("blocks")
+    if not isinstance(images, list) or not images:
+        return
+    if vision_manager is None:
+        record["visual_analysis_status"] = "not_configured"
+        return
+    try:
+        observations = vision_manager.understand_blocks(
+            blocks if isinstance(blocks, list) else [],
+            images,
+        )
+        record["visual_observations"] = list(observations)
+        if not observations:
+            record["visual_analysis_status"] = "no_linked_visual_blocks"
+            return
+
+        # This is a record-level classification derived from the source record,
+        # not a replacement for the model's per-image representation field.
+        has_source_text = bool(str(record.get("text") or "").strip())
+        record["visual_representation"] = (
+            "text_and_visual" if has_source_text else "visual_primary"
+        )
+        record["visual_analysis_status"] = "completed"
+        reasons = record.get("review_reasons")
+        if not isinstance(reasons, list):
+            reasons = []
+        reasons.append(
+            "AI visual observations are not verified answers; check them against the original source image."
+        )
+        for observation in observations:
+            for reason in observation.get("review_reasons", []):
+                if isinstance(reason, str) and reason.strip():
+                    reasons.append(reason)
+        record["review_reasons"] = list(dict.fromkeys(reasons))
+        record["requires_human_review"] = True
+    except Exception as exc:
+        # Do not lose an otherwise complete record or its original image bytes
+        # because optional local inference failed or ran out of GPU memory.
+        record["visual_analysis_status"] = "failed"
+        record["visual_analysis_error"] = f"{type(exc).__name__}: {exc}"
+        reasons = record.get("review_reasons")
+        if not isinstance(reasons, list):
+            reasons = []
+        reasons.append("Local visual analysis failed; review the preserved original image manually.")
+        record["review_reasons"] = list(dict.fromkeys(reasons))
+        record["requires_human_review"] = True
+
 
 def _create_document_manager() -> DocumentIntelligenceManager:
     """Build the local in-process pipeline from explicitly configured components."""
-    model_path = os.environ.get("DOCINTEL_VISION_MODEL_PATH", "").strip()
-    mmproj_path = os.environ.get("DOCINTEL_VISION_MMPROJ_PATH", "").strip()
-    vision_manager = None
-    if model_path and mmproj_path:
-        try:
-            gpu_layers = int(os.environ.get("DOCINTEL_VISION_GPU_LAYERS", "12"))
-        except ValueError as exc:
-            raise ValueError("DOCINTEL_VISION_GPU_LAYERS must be an integer.") from exc
-        vision_manager = VisualUnderstandingManager(
-            LocalQwen25VLEngine(
-                model_path=model_path,
-                mmproj_path=mmproj_path,
-                n_gpu_layers=max(0, gpu_layers),
-            )
-        )
+    vision_manager = _get_vision_manager()
     ocr_manager = OCRManager(EasyOCREngine(languages=("en",)))
     if vision_manager is None:
         # Keep the legacy constructor path stable for existing CSnakes callers
@@ -202,7 +284,38 @@ def extract_questions_jsonl_with_progress(
         return True
 
     def handle(task: Any) -> dict[str, Any]:
-        return {"record_id": task.record_id, **task.payload}
+        record = {"record_id": task.record_id, **task.payload}
+        try:
+            vision_manager = _get_vision_manager()
+            if isinstance(record.get("images"), list) and record["images"] and vision_manager is not None:
+                write_event({
+                    "event": "visual_understanding_started",
+                    "record_id": task.record_id,
+                    "ordinal": record.get("ordinal"),
+                    "visual_asset_count": len(record["images"]),
+                })
+                with _VISION_INFERENCE_LOCK:
+                    _enrich_question_record_with_vision(record, vision_manager)
+                write_event({
+                    "event": "visual_understanding_completed",
+                    "record_id": task.record_id,
+                    "status": record.get("visual_analysis_status"),
+                    "observation_count": len(record.get("visual_observations", [])),
+                })
+            elif isinstance(record.get("images"), list) and record["images"]:
+                _enrich_question_record_with_vision(record, None)
+        except Exception as exc:
+            # Configuration errors should be visible in review diagnostics while
+            # the original extracted record and image assets remain available.
+            record["visual_analysis_status"] = "failed"
+            record["visual_analysis_error"] = f"{type(exc).__name__}: {exc}"
+            record["requires_human_review"] = True
+            reasons = record.get("review_reasons")
+            if not isinstance(reasons, list):
+                reasons = []
+            reasons.append("Local visual analysis could not be initialized; inspect the original image.")
+            record["review_reasons"] = list(dict.fromkeys(reasons))
+        return record
 
     completed_this_run = [0]
     # A stop file may contain "record_limit=N" to request an exact number
