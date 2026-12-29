@@ -84,12 +84,48 @@ def _enrich_question_record_with_vision(
     blocks = record.get("blocks")
     if not isinstance(images, list) or not images:
         return
+
+    # A completed question record should normally carry linked block metadata.
+    # Some image-only extraction adapters/checkpoints preserve the image asset
+    # but omit that metadata. Reconstruct the minimal visual block from the
+    # record-owned asset rather than silently skipping local vision.
+    normalized_blocks = list(blocks) if isinstance(blocks, list) else []
+    linked_asset_ids = {
+        str(item.get("asset_id") or item.get("block_id") or "")
+        for item in normalized_blocks
+        if isinstance(item, dict)
+    }
+    for image in images:
+        if not isinstance(image, dict):
+            continue
+        if str(image.get("target") or "").casefold() == "source_fragment":
+            continue
+        asset_id = str(image.get("id") or image.get("asset_id") or "")
+        if not asset_id or asset_id in linked_asset_ids:
+            continue
+        normalized_blocks.append({
+            "block_id": asset_id,
+            "kind": "image",
+            "asset_id": asset_id,
+            "source": {
+                "page_number": image.get("source_page"),
+                "source_region": image.get("source_region"),
+            },
+            "attributes": {
+                "semantic_role": "question_visual",
+                "association_status": "record_image_fallback",
+                "requires_human_review": True,
+            },
+        })
+        linked_asset_ids.add(asset_id)
+    record["blocks"] = normalized_blocks
+
     if vision_manager is None:
         record["visual_analysis_status"] = "not_configured"
         return
     try:
         observations = vision_manager.understand_blocks(
-            blocks if isinstance(blocks, list) else [],
+            normalized_blocks,
             images,
         )
         record["visual_observations"] = list(observations)
@@ -114,6 +150,19 @@ def _enrich_question_record_with_vision(
             for reason in observation.get("review_reasons", []):
                 if isinstance(reason, str) and reason.strip():
                     reasons.append(reason)
+            visible_text = observation.get("visible_text", [])
+            if isinstance(visible_text, list):
+                readable = [str(item).strip() for item in visible_text if str(item).strip()]
+                if readable:
+                    reasons.append("AI-read visual text (verify against source): " + " | ".join(readable))
+            description = str(observation.get("visual_description") or "").strip()
+            if description:
+                reasons.append("AI visual description (verify against source): " + description)
+            relationships = observation.get("relationships", [])
+            if isinstance(relationships, list):
+                supported = [str(item).strip() for item in relationships if str(item).strip()]
+                if supported:
+                    reasons.append("AI-observed visual relationships (verify): " + " | ".join(supported))
         record["review_reasons"] = list(dict.fromkeys(reasons))
         record["requires_human_review"] = True
     except Exception as exc:
@@ -285,36 +334,52 @@ def extract_questions_jsonl_with_progress(
 
     def handle(task: Any) -> dict[str, Any]:
         record = {"record_id": task.record_id, **task.payload}
-        try:
-            vision_manager = _get_vision_manager()
-            if isinstance(record.get("images"), list) and record["images"] and vision_manager is not None:
+        if isinstance(record.get("images"), list) and record["images"]:
+            try:
+                vision_manager = _get_vision_manager()
+                if vision_manager is None:
+                    _enrich_question_record_with_vision(record, None)
+                    write_event({
+                        "event": "visual_understanding_skipped",
+                        "record_id": task.record_id,
+                        "ordinal": record.get("ordinal"),
+                        "visual_asset_count": len(record["images"]),
+                        "reason": "model_paths_not_configured",
+                        "model_path_configured": bool(os.environ.get("DOCINTEL_VISION_MODEL_PATH", "").strip()),
+                        "mmproj_path_configured": bool(os.environ.get("DOCINTEL_VISION_MMPROJ_PATH", "").strip()),
+                    })
+                else:
+                    write_event({
+                        "event": "visual_understanding_started",
+                        "record_id": task.record_id,
+                        "ordinal": record.get("ordinal"),
+                        "visual_asset_count": len(record["images"]),
+                    })
+                    with _VISION_INFERENCE_LOCK:
+                        _enrich_question_record_with_vision(record, vision_manager)
+                    write_event({
+                        "event": "visual_understanding_completed",
+                        "record_id": task.record_id,
+                        "status": record.get("visual_analysis_status"),
+                        "observation_count": len(record.get("visual_observations", [])),
+                    })
+            except Exception as exc:
+                # Configuration and native-runtime errors are surfaced as explicit
+                # Task Center events; original image bytes remain attached.
+                record["visual_analysis_status"] = "failed"
+                record["visual_analysis_error"] = f"{type(exc).__name__}: {exc}"
+                record["requires_human_review"] = True
+                reasons = record.get("review_reasons")
+                if not isinstance(reasons, list):
+                    reasons = []
+                reasons.append("Local visual analysis failed; inspect the original image.")
+                record["review_reasons"] = list(dict.fromkeys(reasons))
                 write_event({
-                    "event": "visual_understanding_started",
+                    "event": "visual_understanding_failed",
                     "record_id": task.record_id,
                     "ordinal": record.get("ordinal"),
-                    "visual_asset_count": len(record["images"]),
+                    "error": record["visual_analysis_error"],
                 })
-                with _VISION_INFERENCE_LOCK:
-                    _enrich_question_record_with_vision(record, vision_manager)
-                write_event({
-                    "event": "visual_understanding_completed",
-                    "record_id": task.record_id,
-                    "status": record.get("visual_analysis_status"),
-                    "observation_count": len(record.get("visual_observations", [])),
-                })
-            elif isinstance(record.get("images"), list) and record["images"]:
-                _enrich_question_record_with_vision(record, None)
-        except Exception as exc:
-            # Configuration errors should be visible in review diagnostics while
-            # the original extracted record and image assets remain available.
-            record["visual_analysis_status"] = "failed"
-            record["visual_analysis_error"] = f"{type(exc).__name__}: {exc}"
-            record["requires_human_review"] = True
-            reasons = record.get("review_reasons")
-            if not isinstance(reasons, list):
-                reasons = []
-            reasons.append("Local visual analysis could not be initialized; inspect the original image.")
-            record["review_reasons"] = list(dict.fromkeys(reasons))
         return record
 
     completed_this_run = [0]
