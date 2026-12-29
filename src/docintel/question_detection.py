@@ -98,6 +98,14 @@ def _looks_like_question_prompt(text: str) -> bool:
     if not candidate:
         return False
     first_line = candidate.splitlines()[0].strip()
+    # Flattened PDF/OCR output can place the question mark and all choices
+    # on the same line. Treat a genuine interrogative sentence followed by
+    # labelled choices as a prompt even when its first words are contextual.
+    question_mark = first_line.find("?")
+    if question_mark >= 0:
+        suffix = first_line[question_mark + 1:]
+        if _INLINE_OPTION.search(suffix) or not suffix.strip():
+            return True
     # "How our product is made — did you know?" is a post title, not a
     # question prompt. Accept "How" only with interrogative auxiliaries or
     # quantity words (How many / How do / How is ...).
