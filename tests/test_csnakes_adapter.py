@@ -279,8 +279,8 @@ def test_progressive_bridge_runs_real_pdf_pipeline_and_publishes_question(monkey
     assert len(records) == 1
     assert records[0]["record_type"] == "question"
     assert "Red Planet" in records[0]["text"]
-    assert records[0]["options"] == ["A. Venus", "B. Mars", "C. Jupiter", "D. Mercury"]
-    assert records[0]["answers"] == ["Answer: B"]
+    assert records[0]["options"] == ["Venus", "Mars", "Jupiter", "Mercury"]
+    assert records[0]["answers"] == ["B"]
 
 def test_progressive_bridge_publishes_visual_only_question_for_review(monkeypatch, tmp_path):
     """A visual question must reach the consumer even when OCR has no text."""
