@@ -73,9 +73,9 @@ def test_multiple_questions_are_emitted_when_following_start_confirms_boundary()
 
     assert len(completed) == 1
     assert completed[0].payload["record_type"] == "question"
-    assert completed[0].payload["options"] == ["A) First", "B) Second"]
-    assert completed[0].payload["answers"] == ["Correct answer: A"]
-    assert completed[0].payload["explanations"] == ["Explanation: because"]
+    assert completed[0].payload["options"] == ["First", "Second"]
+    assert completed[0].payload["answers"] == ["A"]
+    assert completed[0].payload["explanations"] == ["because"]
     assert "What is the first question?" in completed[0].payload["text"]
     assert assembler.pending_units == (units[2],)
 
@@ -185,7 +185,7 @@ def test_option_labels_beyond_d_are_detected():
     completed = detect_question_boundaries(units)
     assert len(completed) == 1
     assert completed[0].payload["options"] == [
-        "A) One", "B) Two", "C) Three", "D) Four", "E) Five", "F) Six",
+        "One", "Two", "Three", "Four", "Five", "Six",
     ]
 
 
@@ -412,7 +412,7 @@ def test_question_markers_are_detected_when_backend_returns_text_without_blocks(
     assert len(completed) == 1
     assert completed[0].payload["representation"] == "text"
     assert "Which statement is correct?" in completed[0].payload["text"]
-    assert completed[0].payload["options"] == ["A) Alpha", "B) Beta"]
+    assert completed[0].payload["options"] == ["Alpha", "Beta"]
     assert completed[0].payload["blocks"][0]["attributes"]["fallback_from_extraction_text"] is True
 
 
@@ -750,10 +750,10 @@ def test_inline_labelled_options_are_split_into_individual_choices():
     completed = detect_question_boundaries(units)
     assert len(completed) == 1
     assert completed[0].payload["options"] == [
-        "A. Add an OAuth connection setting",
-        "B. Enable anonymous access",
-        "C. Configure CORS rules",
-        "D. Store passwords directly",
+        "Add an OAuth connection setting",
+        "Enable anonymous access",
+        "Configure CORS rules",
+        "Store passwords directly",
     ]
 
 
