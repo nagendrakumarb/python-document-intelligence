@@ -808,7 +808,7 @@ def test_labelled_options_exclude_answer_and_explanation_and_leave_clean_stem():
     assert len(completed) == 1
     payload = completed[0].payload
     assert payload["text"].strip().endswith("Which planet is known as the Red Planet?")
-    assert payload["options"] == ["A. Venus", "B. Mars", "C. Jupiter", "D. Mercury"]
+    assert payload["options"] == ["Venus", "Mars", "Jupiter", "Mercury"]
     assert payload["answers"] == ["Answer: B"]
     assert payload["explanations"] == ["Explanation: Mars is red."]
 
@@ -836,10 +836,10 @@ def test_flattened_rag_question_deduplicates_option_labels_and_splits_answer_exp
     payload = detect_question_boundaries(units)[0].payload
     assert payload["text"].strip().endswith("Which architecture pattern should you use?")
     assert payload["options"] == [
-        "A. Index the PDFs in Azure AI Search and use the 'Azure OpenAI on your data' integration to ground prompts",
-        "B. Fine-tune a GPT model on every single PDF whenever an HR policy is updated",
-        "C. Convert all PDFs to audio using Azure AI Speech and pass the transcripts as system instructions",
-        "D. Use Azure AI Translator to summarize the PDFs before storing them in Azure Cosmos DB",
+        "Index the PDFs in Azure AI Search and use the 'Azure OpenAI on your data' integration to ground prompts",
+        "Fine-tune a GPT model on every single PDF whenever an HR policy is updated",
+        "Convert all PDFs to audio using Azure AI Speech and pass the transcripts as system instructions",
+        "Use Azure AI Translator to summarize the PDFs before storing them in Azure Cosmos DB",
     ]
     assert payload["answers"] == ["A"]
     assert payload["explanations"] == [
@@ -857,7 +857,7 @@ def test_multiline_answer_and_explanation_are_normalized_to_separate_fields():
     payload = detect_question_boundaries(units)[0].payload
     assert payload["answers"] == ["B"]
     assert payload["explanations"] == ["Mars is red."]
-    assert payload["options"] == ["A. Venus", "B. Mars", "C. Jupiter", "D. Mercury"]
+    assert payload["options"] == ["Venus", "Mars", "Jupiter", "Mercury"]
 
 
 def test_structured_question_columns_keep_options_out_of_question_text():
