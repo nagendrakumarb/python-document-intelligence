@@ -108,7 +108,8 @@ def _looks_like_question_prompt(text: str) -> bool:
             return True
     # "How our product is made — did you know?" is a post title, not a
     # question prompt. Accept "How" only with interrogative auxiliaries or
-    # quantity words (How many / How do / How is ...).
+    # quantity words (How many / How do / How is ...). Apply this guard before
+    # the generic trailing-question-mark check so a title is not promoted.
     if first_line.casefold().startswith("how ") and not _QUESTION_HOW_START.match(first_line):
         return False
     return first_line.endswith("?") or bool(_QUESTION_PROMPT_START.match(first_line))
