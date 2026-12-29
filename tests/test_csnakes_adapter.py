@@ -481,6 +481,43 @@ def test_create_document_manager_configures_local_vision_from_environment(monkey
     assert isinstance(captured["vision_engine"], FakeVisionEngine)
 
 
+def test_progressive_visual_record_enrichment_recovers_missing_block_metadata():
+    original = b"image-without-block-metadata"
+    record = {
+        "text": "",
+        "images": [{
+            "id": "orphan-image",
+            "data_base64": __import__("base64").b64encode(original).decode("ascii"),
+            "source_page": 3,
+        }],
+        "requires_human_review": False,
+        "review_reasons": [],
+    }
+
+    class FakeVisualManager:
+        def understand_blocks(self, blocks, images):
+            assert len(blocks) == 1
+            assert blocks[0]["asset_id"] == "orphan-image"
+            assert blocks[0]["attributes"]["semantic_role"] == "question_visual"
+            assert images[0]["data_base64"]
+            return ({
+                "representation": "visual_primary",
+                "visible_text": ["Find the missing shape"],
+                "visual_description": "A sequence of geometric shapes.",
+                "relationships": ["The final shape follows a repeating pattern."],
+                "review_reasons": [],
+            },)
+
+    csnakes_adapter._enrich_question_record_with_vision(record, FakeVisualManager())
+
+    assert record["visual_analysis_status"] == "completed"
+    assert record["visual_representation"] == "visual_primary"
+    assert record["requires_human_review"] is True
+    assert "AI-read visual text (verify against source): Find the missing shape" in record["review_reasons"]
+    assert any(reason.startswith("AI visual description") for reason in record["review_reasons"])
+    assert __import__("base64").b64decode(record["images"][0]["data_base64"]) == original
+
+
 def test_extract_document_json_serializes_visual_observations(monkeypatch):
     visual_observation = {
         "block_id": "figure-1",
