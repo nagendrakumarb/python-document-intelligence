@@ -165,7 +165,7 @@ def _enrich_question_record_with_vision(
                     reasons.append("AI-observed visual relationships (verify): " + " | ".join(supported))
         record["review_reasons"] = list(dict.fromkeys(reasons))
         record["requires_human_review"] = True
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - optional model inference must not discard the source record
         # Do not lose an otherwise complete record or its original image bytes
         # because optional local inference failed or ran out of GPU memory.
         record["visual_analysis_status"] = "failed"
@@ -363,7 +363,7 @@ def extract_questions_jsonl_with_progress(
                         "status": record.get("visual_analysis_status"),
                         "observation_count": len(record.get("visual_observations", [])),
                     })
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - surface native runtime failures as task events
                 # Configuration and native-runtime errors are surfaced as explicit
                 # Task Center events; original image bytes remain attached.
                 record["visual_analysis_status"] = "failed"
