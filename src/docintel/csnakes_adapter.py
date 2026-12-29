@@ -18,6 +18,7 @@ import threading
 import traceback
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from dataclasses import asdict
 from typing import Any
 
@@ -408,10 +409,14 @@ def extract_questions_jsonl_with_progress(
 
         restored_checkpoint = RecordCheckpointStore(checkpoint_path, source_path)
         for restored_ordinal, saved in enumerate(restored_checkpoint.iter_records(), start=1):
-            restored_record = {
-                "record_id": saved["record_id"],
-                **saved["payload"],
-            }
+            # A checkpoint restores extraction work, not visual inference.
+            # Re-run the record-level enrichment hook for restored image records;
+            # otherwise a previous run can make the next import appear complete
+            # without ever invoking Qwen or emitting visual-understanding events.
+            restored_record = handle(SimpleNamespace(
+                record_id=saved["record_id"],
+                payload=saved["payload"],
+            ))
             # Older checkpoints may contain printed source labels (Q1, 4, 55)
             # instead of a stable UI sequence. Normalize only the display
             # ordinal; preserve the original source label in the raw payload.
