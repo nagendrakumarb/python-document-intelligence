@@ -815,6 +815,51 @@ def test_labelled_options_exclude_answer_and_explanation_and_leave_clean_stem():
 
 
 
+
+
+
+def test_flattened_rag_question_deduplicates_option_labels_and_splits_answer_explanation():
+    text = (
+        "You are designing a Retrieval-Augmented Generation (RAG) chatbot using Azure OpenAI Service. "
+        "The chatbot must answer employee questions strictly based on internal HR policy PDFs stored "
+        "in Azure Blob Storage, without retraining the underlying language model. "
+        "Which architecture pattern should you use? "
+        "A. A. Index the PDFs in Azure AI Search and use the 'Azure OpenAI on your data' integration to ground prompts "
+        "B. B. Fine-tune a GPT model on every single PDF whenever an HR policy is updated "
+        "C. C. Convert all PDFs to audio using Azure AI Speech and pass the transcripts as system instructions "
+        "D. D. Use Azure AI Translator to summarize the PDFs before storing them in Azure Cosmos DB "
+        "Correct Answer: A — Using Azure AI Search to index private documents and connecting it via "
+        "'Azure OpenAI on your data' implements the RAG pattern. It grounds the model's responses in "
+        "up-to-date enterprise data without the cost or complexity of fine-tuning."
+    )
+    units = (_unit(0, text), _unit(1, "2. Which service stores vector indexes?"))
+    payload = detect_question_boundaries(units)[0].payload
+    assert payload["text"].strip().endswith("Which architecture pattern should you use?")
+    assert payload["options"] == [
+        "A. Index the PDFs in Azure AI Search and use the 'Azure OpenAI on your data' integration to ground prompts",
+        "B. Fine-tune a GPT model on every single PDF whenever an HR policy is updated",
+        "C. Convert all PDFs to audio using Azure AI Speech and pass the transcripts as system instructions",
+        "D. Use Azure AI Translator to summarize the PDFs before storing them in Azure Cosmos DB",
+    ]
+    assert payload["answers"] == ["A"]
+    assert payload["explanations"] == [
+        "Using Azure AI Search to index private documents and connecting it via "
+        "'Azure OpenAI on your data' implements the RAG pattern. It grounds the model's responses in "
+        "up-to-date enterprise data without the cost or complexity of fine-tuning."
+    ]
+
+
+def test_multiline_answer_and_explanation_are_normalized_to_separate_fields():
+    units = (
+        _unit(0, "1. Which planet is known as the Red Planet?\nA. Venus\nB. Mars\nC. Jupiter\nD. Mercury\nCorrect Answer: B\nExplanation: Mars is red."),
+        _unit(1, "2. Which planet is largest?"),
+    )
+    payload = detect_question_boundaries(units)[0].payload
+    assert payload["answers"] == ["B"]
+    assert payload["explanations"] == ["Mars is red."]
+    assert payload["options"] == ["A. Venus", "B. Mars", "C. Jupiter", "D. Mercury"]
+
+
 def test_structured_question_columns_keep_options_out_of_question_text():
     headers = [
         "No", "Topic", "Question", "Option A", "Option B", "Option C",
