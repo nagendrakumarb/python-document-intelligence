@@ -38,6 +38,9 @@ class VisualUnderstanding:
     engine: str = ""
     model: str = ""
     source_page: int | None = None
+    confidence: float | None = None
+    confidence_status: str = "not_calibrated"
+    confidence_basis: str = "No validated calibration data is available for this model output."
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -53,6 +56,9 @@ class VisualUnderstanding:
             "engine": self.engine,
             "model": self.model,
             "source_page": self.source_page,
+            "confidence": self.confidence,
+            "confidence_status": self.confidence_status,
+            "confidence_basis": self.confidence_basis,
         }
 
 
@@ -106,7 +112,7 @@ class LocalQwen25VLEngine:
             ) from exc
 
         try:
-            handler = Qwen25VLChatHandler(clip_model_path=str(self.mmproj_path))
+            handler = Qwen25VLChatHandler(clip_model_path=str(self.mmproj_path), verbose=False)
             self._llm = Llama(
                 model_path=str(self.model_path),
                 chat_handler=handler,
