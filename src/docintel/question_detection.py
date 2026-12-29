@@ -439,7 +439,16 @@ def _extract_options(lines: list[str]) -> list[str]:
     options: list[str] = []
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(combined)
-        option = _clean_option(combined[match.start():end])
+        # The label is represented separately by the Creator UI. Return only
+        # choice content so the consumer does not render "A. A. ..." twice.
+        option = _clean_option(combined[match.end():end])
+        duplicate_label = re.match(
+            rf"^\\s*\\(?{re.escape(match.group(1))}\\)?[.)]\\s+",
+            option,
+            re.IGNORECASE,
+        )
+        if duplicate_label:
+            option = option[duplicate_label.end():].strip()
         if option:
             options.append(option)
     return options
