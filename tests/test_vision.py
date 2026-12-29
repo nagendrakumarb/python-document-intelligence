@@ -7,7 +7,7 @@ import base64
 import pytest
 
 from docintel.errors import ExtractionError
-from docintel.models import ContentBlock, ExtractionResult, DocumentMetadata, SourceLocation
+from docintel.models import ContentBlock, DocumentMetadata, ExtractionResult, SourceLocation
 from docintel.vision import (
     VisualRepresentation,
     VisualUnderstandingManager,
