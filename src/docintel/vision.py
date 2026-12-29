@@ -10,7 +10,7 @@ import threading
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 from docintel.errors import ExtractionError
 from docintel.models import ContentBlock, ExtractionResult, SourceLocation
@@ -124,7 +124,7 @@ class LocalQwen25VLEngine:
             LocalQwen25VLEngine._dll_directories_ready = True
 
     _dll_directories_lock = threading.Lock()
-    _dll_directory_handles: list[Any] = []
+    _dll_directory_handles: ClassVar[list[Any]] = []
     _dll_directories_ready = False
 
     def _load(self) -> Any:
