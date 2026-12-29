@@ -458,6 +458,8 @@ def test_create_document_manager_configures_local_vision_from_environment(monkey
             captured["ocr_manager"] = ocr_manager
             captured["vision_manager"] = vision_manager
 
+    monkeypatch.setattr(csnakes_adapter, "_VISION_MANAGER", None)
+    monkeypatch.setattr(csnakes_adapter, "_VISION_MANAGER_CONFIG", None)
     monkeypatch.setenv("DOCINTEL_VISION_MODEL_PATH", "models/qwen.gguf")
     monkeypatch.setenv("DOCINTEL_VISION_MMPROJ_PATH", "models/mmproj.gguf")
     monkeypatch.setenv("DOCINTEL_VISION_GPU_LAYERS", "8")
@@ -470,8 +472,10 @@ def test_create_document_manager_configures_local_vision_from_environment(monkey
     manager = csnakes_adapter._create_document_manager()
 
     assert isinstance(manager, FakeDocumentManager)
-    assert captured["model_path"] == "models/qwen.gguf"
-    assert captured["mmproj_path"] == "models/mmproj.gguf"
+    from pathlib import Path
+
+    assert captured["model_path"] == str(Path("models/qwen.gguf").resolve())
+    assert captured["mmproj_path"] == str(Path("models/mmproj.gguf").resolve())
     assert captured["n_gpu_layers"] == 8
     assert captured["ocr_engine"] == ("easyocr", ("en",))
     assert isinstance(captured["vision_engine"], FakeVisionEngine)
