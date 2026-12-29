@@ -154,7 +154,7 @@ class LocalQwen25VLEngine:
             content = response["choices"][0]["message"]["content"]
             parsed = json.loads(content)
             if not isinstance(parsed, dict):
-                raise ValueError("The vision model returned a non-object JSON value.")
+                raise TypeError("The vision model returned a non-object JSON value.")
             return parsed
         except Exception as exc:
             if isinstance(exc, ExtractionError):
@@ -212,7 +212,7 @@ class VisualUnderstandingManager:
         visible_text = raw.get("visible_text", [])
         relationships = raw.get("relationships", [])
         ambiguity = raw.get("ambiguity_notes", [])
-        review_reasons = list(str(item) for item in ambiguity if str(item).strip())
+        review_reasons = [str(item) for item in ambiguity if str(item).strip()]
         if representation is VisualRepresentation.UNCERTAIN:
             review_reasons.append("The visual representation could not be classified confidently.")
         if not visible_text and not raw.get("visual_description"):
