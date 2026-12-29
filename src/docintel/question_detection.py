@@ -386,8 +386,11 @@ def _clean_option(value: str) -> str:
     cleaned = _OPTION_METADATA.split(value.strip(), maxsplit=1)[0].strip()
     # Some extractors include the option label both as a structural marker
     # and in the option text (for example, "A. A. Index ...").
+    # The structural option marker has already been removed by the caller.
+    # Some PDF/OCR extractors repeat it inside the option text ("A. A. Text").
+    # Remove one remaining leading label unconditionally.
     return re.sub(
-        r"^\s*\(?([A-H])\)?[.)]\s+(?=\1[.)]\s+)",
+        r"^\s*\(?[A-H]\)?[.)]\s+",
         "",
         cleaned,
         count=1,
@@ -427,6 +430,13 @@ def _extract_answer_and_explanation(text: str) -> tuple[str, str]:
 def _extract_options(lines: list[str]) -> list[str]:
     """Extract labelled choices, excluding answer and explanation metadata."""
     combined = "\n".join(line.strip() for line in lines if line.strip())
+    # Flattened PDF text sometimes repeats every choice label: "A. A. Text".
+    # Collapse that duplicate before validating the A-to-H label sequence.
+    combined = re.sub(
+        r"(?<![A-Za-z0-9])([A-Ha-h])[.)]\s+\(?\1\)?[.)]\s+",
+        r"\1. ",
+        combined,
+    )
     matches = list(_INLINE_OPTION.finditer(combined))
     if len(matches) < 2:
         return []
