@@ -810,7 +810,7 @@ def test_labelled_options_exclude_answer_and_explanation_and_leave_clean_stem():
     assert payload["text"].strip().endswith("Which planet is known as the Red Planet?")
     assert payload["options"] == ["Venus", "Mars", "Jupiter", "Mercury"]
     assert payload["answers"] == ["B"]
-    assert payload["explanations"] == ["Explanation: Mars is red."]
+    assert payload["explanations"] == ["Mars is red."]
 
 
 
