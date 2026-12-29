@@ -934,3 +934,39 @@ def test_csv_pipeline_keeps_five_records_and_all_columns_independent(tmp_path):
         assert payload["source_row"] == rows[index]
     assert payloads[3]["options"][1] == {"label": "B", "text": "B4, with comma"}
     assert payloads[3]["answers"] == ["B. B4, with comma"]
+
+
+
+def test_flattened_custom_ner_question_normalizes_options_answer_and_explanation():
+    text = (
+        "Your company receives thousands of customer support emails daily. "
+        "You need to build a solution using Azure AI Language that automatically extracts custom product SKU codes "
+        "(e.g., 'PRD-9021-X') and order numbers that follow specific internal formats. "
+        "Which feature should you implement? "
+        "A. A. Sentiment Analysis and Opinion Mining "
+        "B. B. Custom Named Entity Recognition (Custom NER) "
+        "C. C. Language Detection "
+        "D. D. Extractive Text Summarization "
+        "Correct Answer: B — Custom Named Entity Recognition (Custom NER) allows you to train a model to identify "
+        "and extract domain-specific entities (such as internal SKUs or order codes) from unstructured text."
+    )
+    units = (_unit(0, text), _unit(1, "2. Which service detects language?"))
+    payload = detect_question_boundaries(units)[0].payload
+
+    assert payload["text"].strip() == (
+        "Your company receives thousands of customer support emails daily. "
+        "You need to build a solution using Azure AI Language that automatically extracts custom product SKU codes "
+        "(e.g., 'PRD-9021-X') and order numbers that follow specific internal formats. "
+        "Which feature should you implement?"
+    )
+    assert payload["options"] == [
+        "Sentiment Analysis and Opinion Mining",
+        "Custom Named Entity Recognition (Custom NER)",
+        "Language Detection",
+        "Extractive Text Summarization",
+    ]
+    assert payload["answers"] == ["B"]
+    assert payload["explanations"] == [
+        "Custom Named Entity Recognition (Custom NER) allows you to train a model to identify "
+        "and extract domain-specific entities (such as internal SKUs or order codes) from unstructured text."
+    ]
