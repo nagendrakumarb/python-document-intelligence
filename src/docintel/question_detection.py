@@ -383,7 +383,45 @@ _UNLABELLED_OPTION_START = re.compile(
 
 
 def _clean_option(value: str) -> str:
-    return _OPTION_METADATA.split(value.strip(), maxsplit=1)[0].strip()
+    cleaned = _OPTION_METADATA.split(value.strip(), maxsplit=1)[0].strip()
+    # Some extractors include the option label both as a structural marker
+    # and in the option text (for example, "A. A. Index ...").
+    return re.sub(
+        r"^\s*\(?([A-H])\)?[.)]\s+(?=\1[.)]\s+)",
+        "",
+        cleaned,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
+
+_ANSWER_MARKER = re.compile(
+    r"(?i)(?:^|\s)(?:correct\s+answer|answer|ans)\s*[:.)\-]\s*"
+)
+_EXPLANATION_MARKER = re.compile(
+    r"(?i)(?:^|\s)(?:explanation|solution|reason)\s*[:.)\-]\s*"
+)
+
+
+def _extract_answer_and_explanation(text: str) -> tuple[str, str]:
+    """Separate an answer key and explanation, including flattened metadata."""
+    answer_match = _ANSWER_MARKER.search(text)
+    if answer_match is None:
+        return "", ""
+    tail = text[answer_match.end():].strip()
+    explanation_match = _EXPLANATION_MARKER.search(tail)
+    if explanation_match is not None:
+        answer_part = tail[:explanation_match.start()].strip()
+        explanation = tail[explanation_match.end():].strip()
+    else:
+        split = re.match(r"^([A-Ha-h])\s*[—–-]\s*(.+)$", tail, re.DOTALL)
+        if split:
+            answer_part, explanation = split.group(1), split.group(2).strip()
+        else:
+            answer_part, explanation = tail, ""
+    key = re.match(r"^([A-Ha-h])(?:\b|\s|[.)])", answer_part)
+    answer = key.group(1).upper() if key else answer_part.strip().rstrip(".")
+    return answer, explanation
 
 
 def _extract_options(lines: list[str]) -> list[str]:
@@ -566,9 +604,12 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
 
     lines = [line.strip() for part in text_parts for line in part.splitlines() if line.strip()]
     raw_text = "\n".join(text_parts)
+    answer, inline_explanation = _extract_answer_and_explanation(raw_text)
+    content_text = _ANSWER_MARKER.split(raw_text, maxsplit=1)[0].rstrip()
+    content_lines = [line.strip() for line in content_text.splitlines() if line.strip()]
     structured = _structured_question_from_tables(units)
-    options = _extract_options(lines)
-    question_text = raw_text
+    options = _extract_options(content_lines)
+    question_text = content_text
     if structured is not None:
         question_text = structured["text"]
         options = structured["options"]
@@ -576,13 +617,17 @@ def _record_payload(units: tuple[SourceUnit, ...], ordinal: int, confidence: str
         explanations = structured["explanations"]
     else:
         if options:
-            first_option = _INLINE_OPTION.search(raw_text)
+            first_option = _INLINE_OPTION.search(content_text)
             if first_option:
-                question_text = raw_text[:first_option.start()].rstrip()
+                question_text = content_text[:first_option.start()].rstrip()
         else:
-            question_text, options = _extract_unlabelled_options(raw_text)
-        answers = [line for line in lines if _ANSWER_LINE.match(line)]
-        explanations = [line for line in lines if _EXPLANATION_LINE.match(line)]
+            question_text, options = _extract_unlabelled_options(content_text)
+        answers = [answer] if answer else []
+        explanations = (
+            [inline_explanation] if inline_explanation
+            else [line.split(":", 1)[1].strip() for line in lines
+                  if _EXPLANATION_LINE.match(line) and ":" in line]
+        )
     review_reasons: list[str] = []
     if options and not _extract_options(lines):
         review_reasons.append(
