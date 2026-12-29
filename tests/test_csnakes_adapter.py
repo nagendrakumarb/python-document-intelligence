@@ -435,3 +435,82 @@ def test_progressive_bridge_preserves_failure_traceback_and_runtime_identity(mon
     assert error["runtime"]["adapter"]["path"].endswith("csnakes_adapter.py")
     assert error["runtime"]["source_units"]["path"].endswith("source_units.py")
     assert error["runtime"]["python_version"]
+
+def test_create_document_manager_configures_local_vision_from_environment(monkeypatch):
+    captured = {}
+
+    class FakeVisionEngine:
+        def __init__(self, model_path, mmproj_path, *, n_gpu_layers):
+            captured["model_path"] = model_path
+            captured["mmproj_path"] = mmproj_path
+            captured["n_gpu_layers"] = n_gpu_layers
+
+    class FakeOCRManager:
+        def __init__(self, engine):
+            captured["ocr_engine"] = engine
+
+    class FakeVisionManager:
+        def __init__(self, engine):
+            captured["vision_engine"] = engine
+
+    class FakeDocumentManager:
+        def __init__(self, *, ocr_manager, vision_manager):
+            captured["ocr_manager"] = ocr_manager
+            captured["vision_manager"] = vision_manager
+
+    monkeypatch.setenv("DOCINTEL_VISION_MODEL_PATH", "models/qwen.gguf")
+    monkeypatch.setenv("DOCINTEL_VISION_MMPROJ_PATH", "models/mmproj.gguf")
+    monkeypatch.setenv("DOCINTEL_VISION_GPU_LAYERS", "8")
+    monkeypatch.setattr(csnakes_adapter, "LocalQwen25VLEngine", FakeVisionEngine)
+    monkeypatch.setattr(csnakes_adapter, "OCRManager", FakeOCRManager)
+    monkeypatch.setattr(csnakes_adapter, "EasyOCREngine", lambda languages: ("easyocr", languages))
+    monkeypatch.setattr(csnakes_adapter, "VisualUnderstandingManager", FakeVisionManager)
+    monkeypatch.setattr(csnakes_adapter, "DocumentIntelligenceManager", FakeDocumentManager)
+
+    manager = csnakes_adapter._create_document_manager()
+
+    assert isinstance(manager, FakeDocumentManager)
+    assert captured["model_path"] == "models/qwen.gguf"
+    assert captured["mmproj_path"] == "models/mmproj.gguf"
+    assert captured["n_gpu_layers"] == 8
+    assert captured["ocr_engine"] == ("easyocr", ("en",))
+    assert isinstance(captured["vision_engine"], FakeVisionEngine)
+
+
+def test_extract_document_json_serializes_visual_observations(monkeypatch):
+    visual_observation = {
+        "block_id": "figure-1",
+        "asset_id": "asset-1",
+        "representation": "visual_primary",
+        "visual_description": "A sequence of connected shapes.",
+        "requires_human_review": True,
+    }
+
+    class FakeResult:
+        blocks = ()
+
+        @property
+        def full_text(self):
+            return ""
+
+        def to_dict(self):
+            return {"blocks": [], "images": [{"id": "asset-1"}]}
+
+    class FakeAnalysis:
+        extraction = FakeResult()
+        processing_plan = ProcessingPlan()
+        visual_observations = (visual_observation,)
+
+    class FakeManager:
+        def __init__(self, ocr_manager):
+            assert ocr_manager is not None
+
+        def analyze(self, source_path: str):
+            return FakeAnalysis()
+
+    monkeypatch.setattr(csnakes_adapter, "DocumentIntelligenceManager", FakeManager)
+    payload = json.loads(csnakes_adapter.extract_document_json("visual.pdf"))
+
+    assert payload["success"] is True
+    assert payload["result"]["visual_observations"] == [visual_observation]
+    assert payload["result"]["images"] == [{"id": "asset-1"}]
